@@ -1,8 +1,9 @@
 package com.example.autosubtitle;
 
-import android.media.MediaPlayer;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.view.View;
 import android.widget.Button;
 import android.widget.LinearLayout;
@@ -34,6 +35,17 @@ public class PlayerActivity extends AppCompatActivity {
     private final List<MainActivity.Cue> cues = new ArrayList<>();
     private boolean ccOn = true;
 
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private final Runnable poll = new Runnable() {
+        @Override
+        public void run() {
+            if (video.isPlaying()) {
+                renderCaption(currentTime());
+            }
+            handler.postDelayed(this, 200);
+        }
+    };
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -56,7 +68,7 @@ public class PlayerActivity extends AppCompatActivity {
             video.setVideoURI(Uri.parse(media));
             video.setOnPreparedListener(mp -> {
                 video.start();
-                mp.setOnTimeUpdateListener((m, what) -> renderCaption(m.getCurrentPosition() / 1000.0));
+                handler.post(poll);
             });
         }
 
@@ -67,6 +79,20 @@ public class PlayerActivity extends AppCompatActivity {
         });
 
         renderCues();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        handler.removeCallbacks(poll);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (video.isPlaying()) {
+            handler.post(poll);
+        }
     }
 
     private double currentTime() {
@@ -100,6 +126,7 @@ public class PlayerActivity extends AppCompatActivity {
             btn.setOnClickListener(v -> {
                 video.seekTo((int) (c.start * 1000));
                 video.start();
+                handler.post(poll);
             });
             cueListView.addView(btn);
         }
