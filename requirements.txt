@@ -1,0 +1,11 @@
+Flask>=3.0
+
+# --- Transcription engines (install ONE; faster-whisper is recommended) ---
+faster-whisper>=1.0        # light + fast, recommended
+# openai-whisper>=20231117 # heavier alternative (needs torch)
+
+# --- System dependency ---
+# ffmpeg must be installed separately (used for audio extraction / burn / mux):
+#   Ubuntu/Debian: sudo apt install ffmpeg
+#   macOS:         brew install ffmpeg
+#   Windows:       winget install ffmpeg

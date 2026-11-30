@@ -1,0 +1,576 @@
+#!/usr/bin/env python3
+# -*- coding: utf-8 -*-
+"""
+Auto Subtitle Generator
+=======================
+
+دروستکەری سەبەتایتی خۆکار بە شێوازی YouTube Auto Captions
+Generate YouTube-style auto captions for any video/audio file.
+
+How it works (like YouTube):
+    1. Extract audio from the video (ffmpeg)
+    2. Speech-to-text with OpenAI Whisper (99 languages, incl. Kurdish Sorani)
+    3. Format captions YouTube-style (max 2 lines, 42 chars/line, 1-7s per cue)
+    4. Export SRT / VTT / JSON, optionally burn or mux into the video
+
+Usage:
+    python auto_subtitle.py video.mp4
+    python auto_subtitle.py video.mp4 --language ckb --model small
+    python auto_subtitle.py video.mp4 --format vtt --burn
+    python auto_subtitle.py --demo --duration 60        # test without AI model
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+import shutil
+import subprocess
+import sys
+import tempfile
+from dataclasses import dataclass
+from pathlib import Path
+
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
+
+MODELS = ["tiny", "base", "small", "medium", "large", "turbo"]
+
+# Whisper language codes (99 supported). Kurdish first :)
+LANGUAGES = {
+    "auto": "Auto-detect (خۆکار)",
+    "ckb": "Kurdish (Sorani) — کوردی سۆرانی",
+    "kmr": "Kurdish (Kurmanji) — Kurmancî",
+    "ar": "Arabic — العربية",
+    "en": "English",
+    "tr": "Turkish — Türkçe",
+    "fa": "Persian — فارسی",
+    "de": "German — Deutsch",
+    "fr": "French — Français",
+    "es": "Spanish — Español",
+    "it": "Italian — Italiano",
+    "pt": "Portuguese — Português",
+    "ru": "Russian — Русский",
+    "nl": "Dutch — Nederlands",
+    "pl": "Polish — Polski",
+    "uk": "Ukrainian — Українська",
+    "hi": "Hindi — हिन्दी",
+    "zh": "Chinese — 中文",
+    "ja": "Japanese — 日本語",
+    "ko": "Korean — 한국어",
+    "id": "Indonesian — Bahasa Indonesia",
+    "vi": "Vietnamese — Tiếng Việt",
+    "th": "Thai — ไทย",
+    "sv": "Swedish — Svenska",
+    "da": "Danish — Dansk",
+    "fi": "Finnish — Suomi",
+    "no": "Norwegian — Norsk",
+    "el": "Greek — Ελληνικά",
+    "cs": "Czech — Čeština",
+    "ro": "Romanian — Română",
+    "hu": "Hungarian — Magyar",
+    "he": "Hebrew — עברית",
+    "ur": "Urdu — اردو",
+    "bn": "Bengali — বাংলা",
+    "ta": "Tamil — தமிழ்",
+    "te": "Telugu — తెలుగు",
+    "ml": "Malayalam — മലയാളം",
+    "ms": "Malay — Bahasa Melayu",
+    "tl": "Tagalog — Tagalog",
+    "sw": "Swahili — Kiswahili",
+    "yo": "Yoruba — Yorùbá",
+    "ha": "Hausa — Hausa",
+    "am": "Amharic — አማርኛ",
+    "so": "Somali — Soomaali",
+    "ps": "Pashto — پښتو",
+    "ku": "Kurdish (legacy code)",
+}
+
+# YouTube caption style rules
+MAX_CHARS_PER_LINE = 42
+MAX_LINES = 2
+MAX_CUE_CHARS = MAX_CHARS_PER_LINE * MAX_LINES   # 84
+MIN_CUE_DURATION = 1.0    # seconds
+MAX_CUE_DURATION = 7.0    # seconds
+
+SUPPORTED_MEDIA = {
+    ".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v",
+    ".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac",
+}
+
+# Sample lines used by --demo mode (no AI model needed)
+DEMO_LINES_CKB = [
+    "بەخێربێیت بۆ بەرنامەی دروستکەری سەبەتایتی خۆکار",
+    "ئەم بەرنامەیە دەنگی ڤیدیۆکەت دەگۆڕێت بۆ دەق",
+    "پاشان دەقەکە دەکاتە سەبەتایت بە شێوازی یوتیوب",
+    "پشتیوانی لە زیاتر لە ٩٩ زمان دەکات، لەوانە کوردی سۆرانی",
+    "دەتوانیت زمان و قەبارەی مۆدێلەکە هەڵبژێریت",
+    "دوای دروستکردن، فایلەکانی SRT و VTT دادەگریت",
+    "یان سەبەتایتەکان بخەیتە ناو ڤیدیۆکەوە",
+    "ئەمە تەنها نەخشەیەکە بۆ تاقیکردنەوەی بەرنامەکە",
+    "بۆ بەکارهێنانی ڕاستەقینە، مۆدێلی Whisper دابەزێنە",
+    "سەبەتایتەکان یارمەتی بینەران دەدەن بۆ تێگەیشتن",
+    "هەروەها بۆ گەڕانی باشتر لە یوتیوب گرنگن",
+    "سوپاس بۆ بەکارهێنانی ئەم بەرنامەیە",
+]
+
+DEMO_LINES_EN = [
+    "Welcome to the Auto Subtitle Generator",
+    "This program turns your video audio into text",
+    "Then formats it as YouTube-style captions",
+    "It supports more than 99 languages, including Kurdish",
+    "You can choose the language and the model size",
+    "After generating, you download the SRT and VTT files",
+    "Or burn the captions directly into the video",
+    "This is only a demo to test the program",
+    "For real use, install the Whisper model",
+    "Captions help viewers understand your video",
+    "They also improve search on YouTube",
+    "Thanks for using this program",
+]
+
+
+# ---------------------------------------------------------------------------
+# Data model
+# ---------------------------------------------------------------------------
+
+@dataclass
+class Cue:
+    start: float
+    end: float
+    text: str
+
+    def to_dict(self) -> dict:
+        return {"start": round(self.start, 3), "end": round(self.end, 3), "text": self.text}
+
+
+# ---------------------------------------------------------------------------
+# Timestamp + text helpers
+# ---------------------------------------------------------------------------
+
+def format_timestamp(seconds: float, sep: str = ",") -> str:
+    """Format seconds as HH:MM:SS,mmm (SRT) or HH:MM:SS.mmm (VTT)."""
+    seconds = max(0.0, float(seconds))
+    total_ms = int(round(seconds * 1000))
+    ms = total_ms % 1000
+    total_s = total_ms // 1000
+    h, rem = divmod(total_s, 3600)
+    m, s = divmod(rem, 60)
+    return f"{h:02d}:{m:02d}:{s:02d}{sep}{ms:03d}"
+
+
+def clean_text(text: str) -> str:
+    """Normalize whitespace and strip surrounding quotes/brackets noise."""
+    text = " ".join(str(text).split())
+    return text.strip()
+
+
+def wrap_text(text: str, max_chars: int = MAX_CHARS_PER_LINE) -> str:
+    """Wrap text into lines of at most max_chars (word boundaries)."""
+    words = text.split()
+    if not words:
+        return ""
+    lines, current = [], ""
+    for word in words:
+        candidate = f"{current} {word}".strip()
+        if len(candidate) <= max_chars or not current:
+            current = candidate
+        else:
+            lines.append(current)
+            current = word
+    if current:
+        lines.append(current)
+    return "\n".join(lines)
+
+
+# ---------------------------------------------------------------------------
+# Caption post-processing (YouTube style)
+# ---------------------------------------------------------------------------
+
+def _split_long_cue(cue: Cue) -> list[Cue]:
+    """Split a cue that is too long / too wide into smaller cues."""
+    text = cue.text
+    duration = max(0.1, cue.end - cue.start)
+    if len(text) <= MAX_CUE_CHARS and duration <= MAX_CUE_DURATION:
+        return [cue]
+
+    # Chunk by characters at word boundaries
+    chunks: list[str] = []
+    current = ""
+    for word in text.split():
+        candidate = f"{current} {word}".strip()
+        if len(candidate) <= MAX_CUE_CHARS or not current:
+            current = candidate
+        else:
+            chunks.append(current)
+            current = word
+    if current:
+        chunks.append(current)
+
+    # Distribute time proportionally to chunk length
+    total_chars = sum(len(c) for c in chunks) or 1
+    out, t = [], cue.start
+    for chunk in chunks:
+        span = duration * (len(chunk) / total_chars)
+        out.append(Cue(start=t, end=t + span, text=chunk))
+        t += span
+    return out
+
+
+def post_process(cues: list[Cue]) -> list[Cue]:
+    """Full YouTube-style cleanup pipeline."""
+    # 1. Clean + drop empties, sort by start
+    cleaned = [Cue(c.start, c.end, clean_text(c.text)) for c in cues]
+    cleaned = [c for c in cleaned if c.text and c.end > c.start]
+    cleaned.sort(key=lambda c: c.start)
+
+    # 2. Fix overlaps (end cannot pass next start)
+    for i in range(len(cleaned) - 1):
+        if cleaned[i].end > cleaned[i + 1].start:
+            cleaned[i].end = cleaned[i + 1].start
+
+    # 3. Merge very short cues into the next one when it fits
+    merged: list[Cue] = []
+    i = 0
+    while i < len(cleaned):
+        cue = cleaned[i]
+        if (
+            i + 1 < len(cleaned)
+            and (cue.end - cue.start) < MIN_CUE_DURATION
+            and len(cue.text) + 1 + len(cleaned[i + 1].text) <= MAX_CUE_CHARS
+            and (cleaned[i + 1].end - cue.start) <= MAX_CUE_DURATION
+        ):
+            nxt = cleaned[i + 1]
+            merged.append(Cue(cue.start, nxt.end, f"{cue.text} {nxt.text}"))
+            i += 2
+        else:
+            merged.append(cue)
+            i += 1
+
+    # 4. Split long cues
+    split: list[Cue] = []
+    for cue in merged:
+        split.extend(_split_long_cue(cue))
+
+    # 5. Enforce min/max duration without creating overlaps
+    for i, cue in enumerate(split):
+        limit = split[i + 1].start if i + 1 < len(split) else cue.end
+        if cue.end - cue.start < MIN_CUE_DURATION:
+            cue.end = min(cue.start + MIN_CUE_DURATION, limit)
+        if cue.end - cue.start > MAX_CUE_DURATION:
+            cue.end = cue.start + MAX_CUE_DURATION
+
+    # 6. Final pass: wrap lines + drop anything still invalid
+    final = []
+    for cue in split:
+        if cue.end <= cue.start:
+            continue
+        final.append(Cue(cue.start, cue.end, wrap_text(cue.text)))
+    return final
+
+
+# ---------------------------------------------------------------------------
+# Writers (SRT / VTT / JSON)
+# ---------------------------------------------------------------------------
+
+def write_srt(cues: list[Cue], path: Path) -> Path:
+    lines = []
+    for idx, cue in enumerate(cues, start=1):
+        lines.append(str(idx))
+        lines.append(f"{format_timestamp(cue.start)} --> {format_timestamp(cue.end)}")
+        lines.append(cue.text)
+        lines.append("")
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return path
+
+
+def write_vtt(cues: list[Cue], path: Path) -> Path:
+    lines = ["WEBVTT", ""]
+    for cue in cues:
+        lines.append(f"{format_timestamp(cue.start, '.')} --> {format_timestamp(cue.end, '.')}")
+        lines.append(cue.text)
+        lines.append("")
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return path
+
+
+def write_json(cues: list[Cue], path: Path, meta: dict | None = None) -> Path:
+    payload = {"cues": [c.to_dict() for c in cues], "meta": meta or {}}
+    path.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+    return path
+
+
+# ---------------------------------------------------------------------------
+# Transcription engines
+# ---------------------------------------------------------------------------
+
+def _require(module: str, pip_name: str):
+    try:
+        return __import__(module)
+    except ImportError as exc:
+        raise RuntimeError(
+            f"Engine '{pip_name}' is not installed. Install it with:\n"
+            f"    pip install {pip_name}\n"
+            f"Or run with --demo to test the program without an AI model."
+        ) from exc
+
+
+def transcribe_faster_whisper(media: Path, model_size: str, language: str,
+                              device: str = "auto", compute_type: str = "default",
+                              word_timestamps: bool = False) -> tuple[list[Cue], dict]:
+    fw = _require("faster_whisper", "faster-whisper")
+    model = fw.WhisperModel(model_size, device=device, compute_type=compute_type)
+    kwargs: dict = {"word_timestamps": word_timestamps, "vad_filter": True}
+    if language != "auto":
+        kwargs["language"] = language
+    segments, info = model.transcribe(str(media), **kwargs)
+    cues = [Cue(seg.start, seg.end, seg.text.strip()) for seg in segments]
+    meta = {
+        "engine": "faster-whisper",
+        "model": model_size,
+        "language": info.language,
+        "language_probability": round(float(info.language_probability), 4),
+        "duration": round(float(info.duration), 3),
+    }
+    return cues, meta
+
+
+def transcribe_openai_whisper(media: Path, model_size: str, language: str,
+                              word_timestamps: bool = False) -> tuple[list[Cue], dict]:
+    whisper = _require("whisper", "openai-whisper")
+    model = whisper.load_model(model_size)
+    kwargs: dict = {}
+    if language != "auto":
+        kwargs["language"] = language
+    if word_timestamps:
+        kwargs["word_timestamps"] = True
+    result = model.transcribe(str(media), **kwargs)
+    cues = [Cue(seg["start"], seg["end"], seg["text"].strip()) for seg in result["segments"]]
+    meta = {
+        "engine": "openai-whisper",
+        "model": model_size,
+        "language": result.get("language"),
+        "duration": round(float(result.get("duration", 0.0)), 3),
+    }
+    return cues, meta
+
+
+def demo_cues(duration: float = 60.0, language: str = "ckb") -> tuple[list[Cue], dict]:
+    """Generate sample captions so the full pipeline can be tested offline."""
+    lines = DEMO_LINES_CKB if language in ("ckb", "kmr", "ku", "auto") else DEMO_LINES_EN
+    duration = max(10.0, float(duration))
+    per_cue = duration / len(lines)
+    cues = []
+    for i, line in enumerate(lines):
+        start = i * per_cue
+        cues.append(Cue(start=start, end=start + per_cue * 0.92, text=line))
+    meta = {"engine": "demo", "model": "none", "language": language, "duration": duration}
+    return cues, meta
+
+
+def pick_engine(preferred: str):
+    """Return the name of an available transcription engine."""
+    if preferred != "auto":
+        return preferred
+    for name, module in (("faster-whisper", "faster_whisper"), ("openai-whisper", "whisper")):
+        try:
+            __import__(module)
+            return name
+        except ImportError:
+            continue
+    return "demo"
+
+
+# ---------------------------------------------------------------------------
+# ffmpeg helpers (audio extraction, burn, mux)
+# ---------------------------------------------------------------------------
+
+def has_ffmpeg() -> bool:
+    return shutil.which("ffmpeg") is not None
+
+
+def extract_audio(media: Path, out_wav: Path) -> Path:
+    if not has_ffmpeg():
+        raise RuntimeError("ffmpeg is required for audio extraction but was not found in PATH.")
+    cmd = [
+        "ffmpeg", "-y", "-i", str(media),
+        "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(out_wav),
+    ]
+    subprocess.run(cmd, check=True, capture_output=True, text=True)
+    return out_wav
+
+
+def burn_subtitles(video: Path, srt: Path, out: Path) -> Path:
+    if not has_ffmpeg():
+        raise RuntimeError("ffmpeg is required to burn subtitles but was not found in PATH.")
+    escaped = str(srt).replace("\\", "\\\\").replace("'", "\\'").replace(":", "\\:")
+    cmd = [
+        "ffmpeg", "-y", "-i", str(video),
+        "-vf", f"subtitles='{escaped}'",
+        "-c:a", "copy", str(out),
+    ]
+    subprocess.run(cmd, check=True, capture_output=True, text=True)
+    return out
+
+
+def mux_subtitles(video: Path, srt: Path, out: Path) -> Path:
+    if not has_ffmpeg():
+        raise RuntimeError("ffmpeg is required to mux subtitles but was not found in PATH.")
+    codec = "mov_text" if video.suffix.lower() == ".mp4" else "srt"
+    cmd = [
+        "ffmpeg", "-y", "-i", str(video), "-i", str(srt),
+        "-c", "copy", "-c:s", codec, "-metadata:s:s:0", "language=und",
+        str(out),
+    ]
+    subprocess.run(cmd, check=True, capture_output=True, text=True)
+    return out
+
+
+# ---------------------------------------------------------------------------
+# Main pipeline
+# ---------------------------------------------------------------------------
+
+def generate(media: Path | None = None, output_dir: Path | None = None,
+             model: str = "base", language: str = "auto", fmt: str = "both",
+             demo: bool = False, duration: float = 60.0, engine: str = "auto",
+             device: str = "auto", compute_type: str = "default",
+             word_timestamps: bool = False, burn: bool = False,
+             mux: bool = False, overwrite: bool = False,
+             progress=None) -> dict:
+    """
+    Run the full pipeline and return a dict with output paths + cues.
+    `progress` is an optional callable(str) for status messages.
+    """
+    def log(msg: str):
+        if progress:
+            progress(msg)
+        else:
+            print(msg)
+
+    output_dir = Path(output_dir or "outputs")
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    if demo:
+        log("Demo mode: generating sample captions (no AI model)...")
+        cues, meta = demo_cues(duration=duration, language=language)
+        stem = media.stem if media else "demo"
+    else:
+        if media is None or not Path(media).exists():
+            raise FileNotFoundError(f"Media file not found: {media}")
+        media = Path(media)
+        if media.suffix.lower() not in SUPPORTED_MEDIA:
+            raise ValueError(f"Unsupported file type: {media.suffix}. "
+                             f"Supported: {sorted(SUPPORTED_MEDIA)}")
+        stem = media.stem
+
+        chosen = pick_engine(engine)
+        if chosen == "demo":
+            log("No Whisper engine installed — falling back to demo captions.")
+            log("Install one with:  pip install faster-whisper")
+            cues, meta = demo_cues(duration=duration, language=language)
+        elif chosen == "faster-whisper":
+            log(f"Transcribing with faster-whisper ({model})...")
+            cues, meta = transcribe_faster_whisper(
+                media, model, language, device, compute_type, word_timestamps)
+        else:
+            log(f"Transcribing with openai-whisper ({model})...")
+            cues, meta = transcribe_openai_whisper(media, model, language, word_timestamps)
+
+    log(f"Formatting {len(cues)} captions (YouTube style)...")
+    cues = post_process(cues)
+
+    outputs: dict = {"cues": [c.to_dict() for c in cues], "meta": meta, "files": {}}
+    fmt = fmt.lower()
+    if fmt in ("srt", "both"):
+        p = write_srt(cues, output_dir / f"{stem}.srt")
+        outputs["files"]["srt"] = str(p)
+        log(f"SRT  -> {p}")
+    if fmt in ("vtt", "both"):
+        p = write_vtt(cues, output_dir / f"{stem}.vtt")
+        outputs["files"]["vtt"] = str(p)
+        log(f"VTT  -> {p}")
+    if fmt in ("json", "both"):
+        p = write_json(cues, output_dir / f"{stem}.json", meta)
+        outputs["files"]["json"] = str(p)
+        log(f"JSON -> {p}")
+
+    if (burn or mux) and media is not None and not demo:
+        srt_path = Path(outputs["files"].get("srt", "")) or None
+        if srt_path is None:
+            srt_path = write_srt(cues, output_dir / f"{stem}.srt")
+            outputs["files"]["srt"] = str(srt_path)
+        if burn:
+            out = output_dir / f"{stem}_burned{media.suffix}"
+            log(f"Burning captions into video -> {out}")
+            burn_subtitles(media, srt_path, out)
+            outputs["files"]["burned_video"] = str(out)
+        if mux:
+            out = output_dir / f"{stem}_subtitled{media.suffix}"
+            log(f"Muxing subtitle track -> {out}")
+            mux_subtitles(media, srt_path, out)
+            outputs["files"]["subtitled_video"] = str(out)
+
+    outputs["output_dir"] = str(output_dir)
+    outputs["stem"] = stem
+    return outputs
+
+
+# ---------------------------------------------------------------------------
+# CLI
+# ---------------------------------------------------------------------------
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        description="Auto Subtitle Generator — YouTube-style captions from video/audio",
+        formatter_class=argparse.ArgumentDefaultsHelpFormatter,
+    )
+    p.add_argument("input", nargs="?", help="Video/audio file (omit with --demo)")
+    p.add_argument("-o", "--output-dir", default="outputs", help="Output directory")
+    p.add_argument("-m", "--model", default="base", choices=MODELS,
+                   help="Whisper model size (bigger = more accurate, slower)")
+    p.add_argument("-l", "--language", default="auto",
+                   help="Language code (e.g. ckb, en, ar) or 'auto' to detect")
+    p.add_argument("-f", "--format", default="both",
+                   choices=["srt", "vtt", "json", "both"], help="Subtitle format")
+    p.add_argument("--engine", default="auto",
+                   choices=["auto", "faster-whisper", "openai-whisper"],
+                   help="Transcription engine")
+    p.add_argument("--device", default="auto", help="Device: auto/cpu/cuda")
+    p.add_argument("--compute-type", default="default",
+                   help="Compute type for faster-whisper (default/int8/float16...)")
+    p.add_argument("--word-timestamps", action="store_true",
+                   help="Use word-level timestamps (slower, more precise)")
+    p.add_argument("--burn", action="store_true",
+                   help="Burn captions into a copy of the video (ffmpeg)")
+    p.add_argument("--mux", action="store_true",
+                   help="Mux captions as a soft subtitle track (ffmpeg)")
+    p.add_argument("--demo", action="store_true",
+                   help="Demo mode: sample captions, no AI model needed")
+    p.add_argument("--duration", type=float, default=60.0,
+                   help="Demo video length in seconds")
+    p.add_argument("--overwrite", action="store_true", help="Overwrite existing outputs")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
+    media = Path(args.input) if args.input else None
+    try:
+        result = generate(
+            media=media, output_dir=Path(args.output_dir), model=args.model,
+            language=args.language, fmt=args.format, demo=args.demo,
+            duration=args.duration, engine=args.engine, device=args.device,
+            compute_type=args.compute_type, word_timestamps=args.word_timestamps,
+            burn=args.burn, mux=args.mux, overwrite=args.overwrite,
+        )
+    except Exception as exc:  # noqa: BLE001 - CLI should show a clean error
+        print(f"Error: {exc}", file=sys.stderr)
+        return 1
+    print(f"\nDone! {len(result['cues'])} captions generated.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
