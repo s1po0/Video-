@@ -54,6 +54,9 @@
         border:0;border-radius:10px;padding:13px;font-size:16px;font-weight:700;cursor:pointer}
   button.primary:disabled{opacity:.5;cursor:wait}
   .status{margin-top:14px;font-size:14px;color:var(--muted);min-height:20px}
+  .progress-wrap{margin-top:14px}
+  .progress-bar{height:10px;background:var(--panel2);border-radius:6px;overflow:hidden}
+  .progress-fill{height:100%;width:0;background:var(--red);transition:width .3s ease}
   .status.done{color:var(--green)}
   .status.error{color:#ff6b6b}
   .downloads{display:none;flex-wrap:wrap;gap:10px;margin-top:14px}
@@ -126,6 +129,9 @@
         </div>
       </div>
 
+      <label>بڕی کۆتا (چرکە، 0 = هەموو ڤیدیۆکە) — Chunk size (sec, 0 = whole file)</label>
+      <input type="number" id="chunk" value="600" min="0" step="10">
+
       <div class="checks">
         <label><input type="checkbox" id="demo"> نەخشە — Demo (بێ مۆدێل)</label>
         <label><input type="checkbox" id="burn" {% if not has_ffmpeg %}disabled{% endif %}> سووتاندن — Burn</label>
@@ -133,7 +139,10 @@
       </div>
 
       <button class="primary" id="go" type="submit">دروستکردن — Generate Captions</button>
-      <div class="status" id="status"></div>
+      <div class="progress-wrap" id="progressWrap" style="display:none">
+        <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="status" id="status"></div>
+      </div>
       <div class="downloads" id="downloads"></div>
       <div class="meta" id="meta"></div>
       <p class="hint">
@@ -199,19 +208,26 @@ $("form").addEventListener("submit", async e => {
   fd.append("duration", $("duration").value);
   fd.append("burn", $("burn").checked);
   fd.append("mux", $("mux").checked);
+  fd.append("chunk_seconds", $("chunk").value);
 
   $("go").disabled = true;
   statusEl.className = "status";
   statusEl.textContent = "بارکردن... Uploading...";
   downloadsEl.style.display = "none"; metaEl.textContent = "";
+  $("progressWrap").style.display = "block";
+  $("progressFill").style.width = "0%";
 
   const res = await fetch("/api/process", {method:"POST", body:fd});
   const {job_id} = await res.json();
   const poll = setInterval(async () => {
     const j = await (await fetch(`/api/job/${job_id}`)).json();
+    if(j.progress !== undefined){
+      $("progressFill").style.width = Math.max(0, Math.min(100, j.progress)) + "%";
+    }
     statusEl.textContent = j.log || j.status;
     if(j.status === "done"){
       clearInterval(poll); $("go").disabled = false;
+      $("progressFill").style.width = "100%";
       statusEl.className = "status done";
       statusEl.textContent = `تەواو بوو! ${j.cues.length} سەبەتایت دروستکرا — Done!`;
       cues = j.cues; renderCues();

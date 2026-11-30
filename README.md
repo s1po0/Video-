@@ -37,11 +37,32 @@ python auto_subtitle.py video.mp4 --mux
 python auto_subtitle.py --demo --duration 60
 ```
 
+## ڤیدیۆی درێژ — Long Videos
+
+ڤیدیۆ درێژەکان بە شێوازی **کۆتا (chunked)** كەسەوە: دەنگی ڤیدیۆکە دەکرێتە کۆتایی
+`--chunk-seconds` (بەپێی ڕێکخستن ١٠ خولەک)، هەر کۆتایهەکە بە تایبەتی دەتوێتەوە و
+کاتی سەبەتایتەکان دەگۆڕێتەوە بۆ کاتی ڕێکتی ڤیدیۆکە. کۆتاکان بە یەکەوە دەتوێنەوە بە
+بێ ڕەچاوکردنی ناشیرینی نیوانیان، و progress (٪) لە وێب ئەپەکەدا دەردەکەوێت.
+
+Long videos are transcribed in **chunks** of `--chunk-seconds` seconds (default 600 =
+10 min). Each chunk is transcribed separately, timestamps are offset back onto the full
+timeline, and chunks merge into one seamless caption set. Progress (%) is shown in the
+web UI. `--chunk-seconds 0` disables chunking.
+
+```bash
+# ڤیدیۆیەکی درێژ بەم شێوازە
+python auto_subtitle.py long_video.mp4 --language ckb --chunk-seconds 600
+
+# کۆتا بەماوەی ٣٠ چرکە
+python auto_subtitle.py long_video.mp4 --chunk-seconds 30
+```
+
 | ئاڵا / Flag | واتاکە / Meaning |
 |---|---|
 | `-m/--model` | `tiny, base, small, medium, large, turbo` (گەورەتر = وردتر، هێواشتر) |
 | `-l/--language` | کۆدی زمان (`ckb` کوردی، `en`، `ar`...) یان `auto` |
 | `-f/--format` | `srt`, `vtt`, `json`, `both` |
+| `--chunk-seconds` | کۆتا بەماوەی N چرکە بۆ ڤیدیۆی درێژ (0 = هەموو ڤیدیۆکە) |
 | `--burn` | سووتاندنی سەبەتایت ناو ڤیدیۆ (hard subtitle) |
 | `--mux` | تێکەڵکردن وەک تراکی سەبەتایت (soft subtitle) |
 | `--demo` | نەخشە بێ مۆدێلی AI |

@@ -29,6 +29,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import wave
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -317,44 +318,131 @@ def _require(module: str, pip_name: str):
         ) from exc
 
 
+# ---------------------------------------------------------------------------
+# Chunked transcription (long videos)
+# ---------------------------------------------------------------------------
+
+def _wav_duration(path: Path) -> float:
+    """Duration in seconds of a WAV file (stdlib only)."""
+    with wave.open(str(path), "rb") as wf:
+        frames = wf.getnframes()
+        rate = wf.getframerate()
+    return frames / float(rate) if rate else 0.0
+
+
+def _split_audio(wav: Path, chunk_seconds: float, tmpdir: Path) -> list[tuple[Path, float]]:
+    """Split a WAV into chunks. Returns [(chunk_path, start_offset), ...]."""
+    duration = _wav_duration(wav)
+    n = max(1, math.ceil(duration / chunk_seconds))
+    chunks = []
+    for i in range(n):
+        start = i * chunk_seconds
+        out = tmpdir / f"chunk_{i:05d}.wav"
+        cmd = [
+            "ffmpeg", "-y", "-ss", f"{start:.3f}", "-t", f"{chunk_seconds:.3f}",
+            "-i", str(wav), "-c:a", "pcm_s16le", str(out),
+        ]
+        subprocess.run(cmd, check=True, capture_output=True, text=True)
+        chunks.append((out, start))
+    return chunks
+
+
+def _transcribe_chunked(media: Path, transcribe_one, chunk_seconds: float,
+                        progress=None) -> tuple[list[Cue], dict]:
+    """
+    Transcribe arbitrarily long media: split the audio into chunks, transcribe
+    each chunk, then offset timestamps back onto the full timeline.
+
+    `transcribe_one(path) -> (cues, meta)` transcribes a single audio file.
+    `progress(message, percent)` is an optional status callback.
+    """
+    def log(msg, pct=None):
+        if progress:
+            progress(msg, pct)
+
+    with tempfile.TemporaryDirectory() as td:
+        tmp = Path(td)
+        if media.suffix.lower() == ".wav":
+            wav = media  # already PCM audio — no re-encode needed
+        else:
+            wav = extract_audio(media, tmp / "audio.wav")
+        duration = _wav_duration(wav)
+        chunks = _split_audio(wav, chunk_seconds, tmp)
+        n = len(chunks)
+        log(f"Long video: {duration / 60:.1f} min -> {n} chunks of {chunk_seconds / 60:.0f} min", 0)
+        all_cues: list[Cue] = []
+        last_meta: dict = {}
+        for i, (chunk_path, offset) in enumerate(chunks):
+            log(f"Transcribing chunk {i + 1}/{n} ({(i + 1) / n * 100:.0f}%)", (i / n) * 100)
+            cues, last_meta = transcribe_one(chunk_path)
+            all_cues.extend(Cue(c.start + offset, c.end + offset, c.text) for c in cues)
+        log(f"Transcription complete: {n} chunks", 100)
+    last_meta["duration"] = round(duration, 3)
+    last_meta["chunks"] = n
+    last_meta["chunk_seconds"] = chunk_seconds
+    return all_cues, last_meta
+
+
 def transcribe_faster_whisper(media: Path, model_size: str, language: str,
                               device: str = "auto", compute_type: str = "default",
-                              word_timestamps: bool = False) -> tuple[list[Cue], dict]:
+                              word_timestamps: bool = False,
+                              chunk_seconds: float = 600.0,
+                              progress=None) -> tuple[list[Cue], dict]:
     fw = _require("faster_whisper", "faster-whisper")
     model = fw.WhisperModel(model_size, device=device, compute_type=compute_type)
-    kwargs: dict = {"word_timestamps": word_timestamps, "vad_filter": True}
-    if language != "auto":
-        kwargs["language"] = language
-    segments, info = model.transcribe(str(media), **kwargs)
-    cues = [Cue(seg.start, seg.end, seg.text.strip()) for seg in segments]
-    meta = {
-        "engine": "faster-whisper",
-        "model": model_size,
-        "language": info.language,
-        "language_probability": round(float(info.language_probability), 4),
-        "duration": round(float(info.duration), 3),
-    }
-    return cues, meta
+
+    def transcribe_one(path: Path):
+        kwargs: dict = {"word_timestamps": word_timestamps, "vad_filter": True}
+        if language != "auto":
+            kwargs["language"] = language
+        segments, info = model.transcribe(str(path), **kwargs)
+        cues = [Cue(seg.start, seg.end, seg.text.strip()) for seg in segments]
+        meta = {
+            "engine": "faster-whisper",
+            "model": model_size,
+            "language": info.language,
+            "language_probability": round(float(info.language_probability), 4),
+            "duration": round(float(info.duration), 3),
+        }
+        return cues, meta
+
+    if chunk_seconds and chunk_seconds > 0:
+        if has_ffmpeg():
+            return _transcribe_chunked(media, transcribe_one, chunk_seconds, progress)
+        if progress:
+            progress("ffmpeg not found — transcribing whole file (no chunking)", None)
+    return transcribe_one(media)
 
 
 def transcribe_openai_whisper(media: Path, model_size: str, language: str,
-                              word_timestamps: bool = False) -> tuple[list[Cue], dict]:
+                              word_timestamps: bool = False,
+                              chunk_seconds: float = 600.0,
+                              progress=None) -> tuple[list[Cue], dict]:
     whisper = _require("whisper", "openai-whisper")
     model = whisper.load_model(model_size)
-    kwargs: dict = {}
-    if language != "auto":
-        kwargs["language"] = language
-    if word_timestamps:
-        kwargs["word_timestamps"] = True
-    result = model.transcribe(str(media), **kwargs)
-    cues = [Cue(seg["start"], seg["end"], seg["text"].strip()) for seg in result["segments"]]
-    meta = {
-        "engine": "openai-whisper",
-        "model": model_size,
-        "language": result.get("language"),
-        "duration": round(float(result.get("duration", 0.0)), 3),
-    }
-    return cues, meta
+
+    def transcribe_one(path: Path):
+        kwargs: dict = {}
+        if language != "auto":
+            kwargs["language"] = language
+        if word_timestamps:
+            kwargs["word_timestamps"] = True
+        result = model.transcribe(str(path), **kwargs)
+        cues = [Cue(seg["start"], seg["end"], seg["text"].strip()) for seg in result["segments"]]
+        meta = {
+            "engine": "openai-whisper",
+            "model": model_size,
+            "language": result.get("language"),
+            "duration": round(float(result.get("duration", 0.0)), 3),
+        }
+        return cues, meta
+
+    if chunk_seconds and chunk_seconds > 0:
+        if has_ffmpeg():
+            return _transcribe_chunked(media, transcribe_one, chunk_seconds, progress)
+        if progress:
+            progress("ffmpeg not found — transcribing whole file (no chunking)", None)
+    return transcribe_one(media)
 
 
 def demo_cues(duration: float = 60.0, language: str = "ckb") -> tuple[list[Cue], dict]:
@@ -436,16 +524,18 @@ def generate(media: Path | None = None, output_dir: Path | None = None,
              model: str = "base", language: str = "auto", fmt: str = "both",
              demo: bool = False, duration: float = 60.0, engine: str = "auto",
              device: str = "auto", compute_type: str = "default",
-             word_timestamps: bool = False, burn: bool = False,
-             mux: bool = False, overwrite: bool = False,
-             progress=None) -> dict:
+            word_timestamps: bool = False, burn: bool = False,
+            mux: bool = False, overwrite: bool = False,
+            chunk_seconds: float = 600.0,
+            progress=None) -> dict:
     """
     Run the full pipeline and return a dict with output paths + cues.
-    `progress` is an optional callable(str) for status messages.
+    `progress` is an optional callable(message, percent=None) for status
+    updates. Long videos are transcribed in chunks of `chunk_seconds`.
     """
-    def log(msg: str):
+    def log(msg, pct=None):
         if progress:
-            progress(msg)
+            progress(msg, pct)
         else:
             print(msg)
 
@@ -453,7 +543,7 @@ def generate(media: Path | None = None, output_dir: Path | None = None,
     output_dir.mkdir(parents=True, exist_ok=True)
 
     if demo:
-        log("Demo mode: generating sample captions (no AI model)...")
+        log("Demo mode: generating sample captions (no AI model)...", 5)
         cues, meta = demo_cues(duration=duration, language=language)
         stem = media.stem if media else "demo"
     else:
@@ -473,12 +563,15 @@ def generate(media: Path | None = None, output_dir: Path | None = None,
         elif chosen == "faster-whisper":
             log(f"Transcribing with faster-whisper ({model})...")
             cues, meta = transcribe_faster_whisper(
-                media, model, language, device, compute_type, word_timestamps)
+                media, model, language, device, compute_type, word_timestamps,
+                chunk_seconds=chunk_seconds, progress=log)
         else:
             log(f"Transcribing with openai-whisper ({model})...")
-            cues, meta = transcribe_openai_whisper(media, model, language, word_timestamps)
+            cues, meta = transcribe_openai_whisper(
+                media, model, language, word_timestamps,
+                chunk_seconds=chunk_seconds, progress=log)
 
-    log(f"Formatting {len(cues)} captions (YouTube style)...")
+    log(f"Formatting {len(cues)} captions (YouTube style)...", 95)
     cues = post_process(cues)
 
     outputs: dict = {"cues": [c.to_dict() for c in cues], "meta": meta, "files": {}}
@@ -542,6 +635,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="Compute type for faster-whisper (default/int8/float16...)")
     p.add_argument("--word-timestamps", action="store_true",
                    help="Use word-level timestamps (slower, more precise)")
+    p.add_argument("--chunk-seconds", type=float, default=600.0,
+                   help="Split long videos into chunks of N seconds for transcription "
+                        "(0 = no chunking). Default 600 = 10 min chunks.")
     p.add_argument("--burn", action="store_true",
                    help="Burn captions into a copy of the video (ffmpeg)")
     p.add_argument("--mux", action="store_true",
@@ -564,6 +660,7 @@ def main(argv: list[str] | None = None) -> int:
             duration=args.duration, engine=args.engine, device=args.device,
             compute_type=args.compute_type, word_timestamps=args.word_timestamps,
             burn=args.burn, mux=args.mux, overwrite=args.overwrite,
+            chunk_seconds=args.chunk_seconds,
         )
     except Exception as exc:  # noqa: BLE001 - CLI should show a clean error
         print(f"Error: {exc}", file=sys.stderr)

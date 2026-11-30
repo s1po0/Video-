@@ -40,8 +40,14 @@ def _set_job(job_id: str, **fields):
 
 
 def _run_job(job_id: str, media_path: Path, opts: dict):
-    _set_job(job_id, status="processing", log="Starting...")
+    _set_job(job_id, status="processing", log="Starting...", progress=0)
     try:
+        def progress(msg, pct=None):
+            fields = {"log": msg}
+            if pct is not None:
+                fields["progress"] = int(pct)
+            _set_job(job_id, **fields)
+
         result = AS.generate(
             media=media_path,
             output_dir=OUTPUT_DIR / job_id,
@@ -53,9 +59,10 @@ def _run_job(job_id: str, media_path: Path, opts: dict):
             engine=opts["engine"],
             burn=opts["burn"],
             mux=opts["mux"],
-            progress=lambda msg: _set_job(job_id, log=msg),
+            chunk_seconds=opts["chunk_seconds"],
+            progress=progress,
         )
-        _set_job(job_id, status="done", log="Done!", result=result)
+        _set_job(job_id, status="done", log="Done!", progress=100, result=result)
     except Exception as exc:  # noqa: BLE001
         _set_job(job_id, status="error", log=f"Error: {exc}", error=str(exc))
 
@@ -96,8 +103,10 @@ def process():
         "engine": request.form.get("engine", "auto"),
         "burn": request.form.get("burn", "false").lower() == "true",
         "mux": request.form.get("mux", "false").lower() == "true",
+        "chunk_seconds": float(request.form.get("chunk_seconds", 600) or 0),
     }
-    _set_job(job_id, status="queued", log="Queued...", media=str(media_path) if media_path else None)
+    _set_job(job_id, status="queued", log="Queued...", progress=0,
+             media=str(media_path) if media_path else None)
     threading.Thread(target=_run_job, args=(job_id, media_path, opts), daemon=True).start()
     return jsonify({"job_id": job_id})
 
@@ -108,7 +117,11 @@ def job_status(job_id: str):
         job = jobs.get(job_id)
     if not job:
         return jsonify({"error": "Job not found."}), 404
-    payload = {"status": job.get("status"), "log": job.get("log")}
+    payload = {
+        "status": job.get("status"),
+        "log": job.get("log"),
+        "progress": job.get("progress", 0),
+    }
     if job.get("status") == "done":
         result = job["result"]
         payload["cues"] = result["cues"]
