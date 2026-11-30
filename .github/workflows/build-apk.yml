@@ -64,11 +64,15 @@ jobs:
       - name: Locate signed APK
         id: apk
         run: |
-          APK=$(find mobile/app/build/outputs/apk -name "app-release.apk" | head -1)
+          # Signed APKs are named app-release.apk; unsigned ones app-release-unsigned.apk.
+          APK=$(find mobile/app/build/outputs/apk -name "app-release.apk" 2>/dev/null | head -1)
+          if [ -z "$APK" ]; then
+            APK=$(find mobile/app/build/outputs/apk -name "app-release-unsigned.apk" 2>/dev/null | head -1)
+          fi
           echo "path=$APK" >> $GITHUB_OUTPUT
           echo "Found APK: $APK"
           # A signed APK contains a META-INF signature block.
-          if unzip -l "$APK" 2>/dev/null | grep -q "META-INF/"; then
+          if [ -n "$APK" ] && unzip -l "$APK" 2>/dev/null | grep -q "META-INF/"; then
             echo "signed=true" >> $GITHUB_OUTPUT
           else
             echo "signed=false" >> $GITHUB_OUTPUT
