@@ -43,8 +43,9 @@ jobs:
           RC=$?
           set -e
           if [ "$RC" -ne 0 ]; then
-            echo "::error::Gradle build FAILED (exit $RC)::Last 60 log lines:"
-            tail -n 60 /tmp/gradle_build.log | sed 's/^/::error::Build log::/'
+            echo "::error::Gradle build FAILED (exit $RC)::Key error lines:"
+            { grep -nE "^e: |error:|What went wrong|FAILURE:|Execution failed|> Task .* FAILED|Caused by:|Could not|not found|cannot find symbol|Unresolved reference" /tmp/gradle_build.log | head -40; \
+              awk '/What went wrong/{p=1} p{print} /Try:/{if(p)exit}' /tmp/gradle_build.log; } | sed 's/^/::error::Build log::/'
             exit "$RC"
           fi
           echo "Gradle build succeeded."
