@@ -1,6 +1,7 @@
 package com.example.autosubtitle;
 
-import android.app.AlertDialog;
+import android.content.Intent;
+import android.os.Process;
 import android.app.Application;
 
 import java.io.FileWriter;
@@ -8,9 +9,10 @@ import java.io.PrintWriter;
 import java.io.StringWriter;
 
 /**
- * Application entry point. Installs a default uncaught-exception handler so a
- * crash shows its error in a dialog (and writes the full trace to crash.log),
- * making the cause readable without logcat.
+ * Application entry point. Installs a default uncaught-exception handler that
+ * writes the full stack trace to crash.log and then opens CrashActivity to
+ * show the error on screen (a dialog cannot be shown from an Application
+ * context, so a dedicated activity is used instead).
  */
 public class App extends Application {
 
@@ -29,17 +31,19 @@ public class App extends Application {
             } catch (Exception ignored) {
             }
 
-            String msg = throwable.getClass().getName();
-            if (throwable.getMessage() != null) {
-                msg += ": " + throwable.getMessage();
+            try {
+                Intent intent = new Intent(this, CrashActivity.class);
+                intent.putExtra("error", throwable.getClass().getName()
+                        + (throwable.getMessage() != null
+                        ? ": " + throwable.getMessage() : ""));
+                intent.putExtra("full", full);
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK
+                        | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+                startActivity(intent);
+            } catch (Exception ignored) {
             }
 
-            AlertDialog.Builder b = new AlertDialog.Builder(this);
-            b.setTitle("App crashed");
-            b.setMessage(msg + "\n\nFull log saved to crash.log");
-            b.setPositiveButton("OK", (d, w) -> {
-            });
-            b.show();
+            Process.killProcess(Process.myPid());
         });
     }
 }
