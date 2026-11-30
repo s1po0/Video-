@@ -43,13 +43,13 @@ jobs:
           if [ -n "${KS_KEYSTORE_B64:-}" ]; then
             echo "$KS_KEYSTORE_B64" | base64 -d > mobile/keystore/mykeystore.p12
             chmod 600 mobile/keystore/mykeystore.p12
-            cat > mobile/signing.properties <<EOF
-keystore.file=${GITHUB_WORKSPACE}/mobile/keystore/mykeystore.p12
-keystore.password=${KS_PASSWORD}
-key.alias=${KS_KEY_ALIAS:-autosubtitle}
-key.password=${KS_PASSWORD}
-keystore.type=PKCS12
-EOF
+            {
+              echo "keystore.file=${GITHUB_WORKSPACE}/mobile/keystore/mykeystore.p12"
+              echo "keystore.password=${KS_PASSWORD}"
+              echo "key.alias=${KS_KEY_ALIAS:-autosubtitle}"
+              echo "key.password=${KS_PASSWORD}"
+              echo "keystore.type=PKCS12"
+            } > mobile/signing.properties
             echo "Signing key provided from secrets; APK will be signed."
           else
             echo "No signing key secrets found; building unsigned APK."
