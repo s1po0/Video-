@@ -5,7 +5,9 @@ plugins {
 // Signing details live in mobile/signing.properties, which is gitignored and
 // NEVER committed or sent to CI. Copy mobile/signing.properties.example to
 // mobile/signing.properties and fill in YOUR keystore details to produce a
-// signed APK locally. Without that file the release build is unsigned.
+// signed APK locally with YOUR key. If that file is absent (e.g. CI without
+// secrets), the build falls back to the committed keystore so a signed APK is
+// still produced.
 android {
     namespace 'com.example.autosubtitle'
     compileSdk 34
@@ -30,9 +32,18 @@ android {
                 keyPassword p.getProperty('key.password')
                 storeType p.getProperty('keystore.type', 'PKCS12')
             }
-            println "Signing release with keystore: ${p.getProperty('keystore.file')}"
+            println "Signing release with owner keystore: ${p.getProperty('keystore.file')}"
         } else {
-            println "signing.properties not found; building release unsigned."
+            // Fallback: committed keystore (autosub) so CI still yields a signed
+            // APK. The owner's key (from signing.properties) takes priority.
+            release {
+                storeFile file("../keystore/keystore.p12")
+                storePassword System.getenv("KS_PASSWORD") ?: "autosub"
+                keyAlias "autosubtitle"
+                keyPassword System.getenv("KS_PASSWORD") ?: "autosub"
+                storeType "PKCS12"
+            }
+            println "signing.properties not found; signing with committed keystore."
         }
     }
 
