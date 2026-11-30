@@ -196,7 +196,7 @@ public class MainActivity extends AppCompatActivity {
             Toast.makeText(this, getString(R.string.server_url_hint), Toast.LENGTH_LONG).show();
             return;
         }
-        boolean demo = findViewById(R.id.demo).isChecked();
+        boolean demo = ((CheckBox) findViewById(R.id.demo)).isChecked();
         if (!demo && pickedUri == null) {
             Toast.makeText(this, getString(R.string.no_file), Toast.LENGTH_LONG).show();
             return;
@@ -214,13 +214,13 @@ public class MainActivity extends AppCompatActivity {
 
         MultipartBody.Builder body = new MultipartBody.Builder().setType(MultipartBody.FORM);
         body.addFormDataPart("demo", String.valueOf(demo));
-        body.addFormDataPart("language", LANG_CODES[findViewById(R.id.language).getSelectedItemPosition()]);
-        body.addFormDataPart("model", (String) findViewById(R.id.model).getSelectedItem());
-        body.addFormDataPart("format", FORMAT_CODES[findViewById(R.id.format).getSelectedItemPosition()]);
+        body.addFormDataPart("language", LANG_CODES[((Spinner) findViewById(R.id.language)).getSelectedItemPosition()]);
+        body.addFormDataPart("model", (String) ((Spinner) findViewById(R.id.model)).getSelectedItem());
+        body.addFormDataPart("format", FORMAT_CODES[((Spinner) findViewById(R.id.format)).getSelectedItemPosition()]);
         body.addFormDataPart("duration", ((EditText) findViewById(R.id.duration)).getText().toString());
         body.addFormDataPart("chunk_seconds", ((EditText) findViewById(R.id.chunk)).getText().toString());
-        body.addFormDataPart("burn", String.valueOf(findViewById(R.id.burn).isChecked()));
-        body.addFormDataPart("mux", String.valueOf(findViewById(R.id.mux).isChecked()));
+        body.addFormDataPart("burn", String.valueOf(((CheckBox) findViewById(R.id.burn)).isChecked()));
+        body.addFormDataPart("mux", String.valueOf(((CheckBox) findViewById(R.id.mux)).isChecked()));
         if (!demo && pickedUri != null) {
             try {
                 File temp = copyToTemp(pickedUri);

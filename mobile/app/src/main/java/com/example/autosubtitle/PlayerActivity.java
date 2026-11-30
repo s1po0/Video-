@@ -54,15 +54,11 @@ public class PlayerActivity extends AppCompatActivity {
 
         if (media != null && !media.isEmpty()) {
             video.setVideoURI(Uri.parse(media));
-            video.setOnPreparedListener(mp -> video.start());
+            video.setOnPreparedListener(mp -> {
+                video.start();
+                mp.setOnTimeUpdateListener((m, what) -> renderCaption(m.getCurrentPosition() / 1000.0));
+            });
         }
-
-        video.setOnTimeUpdateListener(new MediaPlayer.OnTimeUpdateListener() {
-            @Override
-            public void onTimeUpdate(MediaPlayer mp, int what) {
-                renderCaption(mp.getCurrentPosition() / 1000.0);
-            }
-        });
 
         ccBtn.setOnClickListener(v -> {
             ccOn = !ccOn;
