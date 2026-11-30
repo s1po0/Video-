@@ -38,17 +38,7 @@ jobs:
         working-directory: mobile
         run: |
           chmod +x gradlew
-          set +e
-          ./gradlew assembleRelease --no-daemon --stacktrace > /tmp/gradle_build.log 2>&1
-          RC=$?
-          set -e
-          if [ "$RC" -ne 0 ]; then
-            echo "::error::Gradle build FAILED (exit $RC)::Key error lines:"
-            { grep -nE "^e: |error:|symbol:|location:|What went wrong|FAILURE:|Execution failed|> Task .* FAILED|Caused by:|Could not|not found|cannot find symbol|Unresolved reference|A problem occurred" /tmp/gradle_build.log | head -60; \
-              awk '/What went wrong/{p=1} p{print} /Try:/{if(p)exit}' /tmp/gradle_build.log; } | sed 's/^/::error::Build log::/'
-            exit "$RC"
-          fi
-          echo "Gradle build succeeded."
+          ./gradlew assembleRelease --no-daemon --stacktrace
         env:
           KS_PASSWORD: autosub
 
