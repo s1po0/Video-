@@ -25,3 +25,5 @@ mobile/app/build/
 mobile/local.properties
 mobile/.idea/
 mobile/signing.properties
+mobile/keystore/mykeystore.p12
+mobile/keystore/mykeystore.b64
