@@ -225,7 +225,7 @@ public class MainActivity extends AppCompatActivity {
             try {
                 File temp = copyToTemp(pickedUri);
                 body.addFormDataPart("video", temp.getName(),
-                        RequestBody.create(temp, MediaType.parse("application/octet-stream")));
+                        RequestBody.create(MediaType.parse("application/octet-stream"), temp));
             } catch (Exception e) {
                 onError("File read failed: " + e.getMessage());
                 return;
@@ -349,8 +349,8 @@ public class MainActivity extends AppCompatActivity {
             btn.setText(fmt(c.start) + " - " + fmt(c.end) + "\n" + c.text);
             btn.setOnClickListener(v -> {
                 Intent i = new Intent(this, PlayerActivity.class);
-                i.putExtra(PlayerActivity.EXTRA_MEDIA, mediaUrl);
-                i.putExtra(PlayerActivity.EXTRA_CUES, cues);
+                i.putExtra(PlayerActivity.EXTRA_MEDIA, fullMediaUrl());
+                i.putParcelableArrayListExtra(PlayerActivity.EXTRA_CUES, new ArrayList<>(cues));
                 startActivity(i);
             });
             cueListView.addView(btn);
@@ -408,9 +408,15 @@ public class MainActivity extends AppCompatActivity {
     private void openPlayer() {
         if (mediaUrl == null) return;
         Intent i = new Intent(this, PlayerActivity.class);
-        i.putExtra(PlayerActivity.EXTRA_MEDIA, mediaUrl);
-        i.putExtra(PlayerActivity.EXTRA_CUES, cues);
+        i.putExtra(PlayerActivity.EXTRA_MEDIA, fullMediaUrl());
+        i.putParcelableArrayListExtra(PlayerActivity.EXTRA_CUES, new ArrayList<>(cues));
         startActivity(i);
+    }
+
+    private String fullMediaUrl() {
+        if (mediaUrl == null) return null;
+        if (mediaUrl.startsWith("http://") || mediaUrl.startsWith("https://")) return mediaUrl;
+        return normalizeUrl(serverUrlView.getText().toString()) + mediaUrl;
     }
 
     private String fmt(double t) {
