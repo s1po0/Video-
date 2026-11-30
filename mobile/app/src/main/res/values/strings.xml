@@ -1,4 +1,44 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Auto Subtitle</string>
+
+    <!-- Main screen -->
+    <string name="server_url_hint">ئادریسی سەرچاوە: http://192.168.x.x:5000</string>
+    <string name="server_url_label">سەرچاوە (Server URL)</string>
+    <string name="save_server">پاشەكشە (Save)</string>
+    <string name="cancel">وەستاند (Cancel)</string>
+    <string name="pick_file">هەڵبژاردنی ڤیدیۆ (Choose video)</string>
+    <string name="no_file">تکایە ڤیدیۆیەک هەڵبژێرە (choose a file)</string>
+    <string name="file_chosen">ڤیدیۆ هەڵبژێردراوە (file chosen)</string>
+
+    <string name="language">زمان (Language)</string>
+    <string name="model">مۆدێل (Model)</string>
+    <string name="format">فۆرمات (Format)</string>
+    <string name="chunk_size">بڕی کۆتا (Chunk sec)</string>
+    <string name="demo">نەخشە (Demo)</string>
+    <string name="burn">سووتاندن (Burn)</string>
+    <string name="mux">تێکەڵ (Mux)</string>
+    <string name="duration">ماوەی نەخشە (Demo length)</string>
+
+    <string name="generate">دروستکردن (Generate Captions)</string>
+    <string name="generating">دروستکردن... (working)</string>
+    <string name="done">تەواو بوو (Done)</string>
+    <string name="error_prefix">هەڵە: (Error: )</string>
+
+    <string name="cues_title">سەبەتایتەکان (Captions)</string>
+    <string name="downloads_title">داگرتن (Downloads)</string>
+    <string name="play_video">بینینی ڤیدیۆ (Play video)</string>
+    <string name="no_cues">هێشتا سەبەتەیت لەبەرە (no captions yet)</string>
+
+    <!-- Player -->
+    <string name="cc">CC</string>
+    <string name="caption_on_off">کردن/وەستاندی سەبەتەیت (caption on/off)</string>
+
+    <!-- Download names -->
+    <string name="dl_srt">SRT</string>
+    <string name="dl_vtt">VTT</string>
+    <string name="dl_json">JSON</string>
+
+    <string name="saved">سڕمپ بوو (Saved)</string>
+    <string name="downloaded">دابەزاند (Downloaded)</string>
 </resources>

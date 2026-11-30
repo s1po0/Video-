@@ -1,28 +1,39 @@
-# Auto Subtitle: Mobil APK
+# Auto Subtitle — Mobil APK
 
-ئەم APKـە **دەرکەیەکی وێب (WebView)**ـە بۆ وێب ئەپەکە (`app.py`). مۆاریمی ترانskription
-(Whisper + ffmpeg) لەسەر **کۆمپیوتەری ئێوە یان هۆستێک** کار دەکات، و مۆبایلەکە تەنیا
-ڕووکاری وێبەکە پیشان دەدات.
+ئەم APKـە **ڕووکاری ڕاستەقینەی Android** (native)ـە. سەرچاوەکە (Flask backend و
+Whisper + ffmpeg) لەسەر کۆمپیوتەر یان هۆست کار دەکات، و ئەپەکە تەنیا clientـەکەیە:
+بەکارهێنان، upload، progress، ڕێزبەندی سەبتایتەکان، داگرتن و playback.
 
-This APK is a WebView shell for the web UI (`app.py`). The transcription engine
-(Whisper + ffmpeg) runs on your PC/server; the phone only displays the web UI.
+This is a **native Android client** for the Auto Subtitle backend. The server
+(Flask + Whisper + ffmpeg) runs on your PC or host; the app handles the UI:
+upload, progress, caption list, downloads, and playback.
 
 ## بەکارهێنانی / Usage
 
-1. **سەرچاوەکە ڕاژە بکە**: لە کۆمپیوتەرەکەت:
+1. **سەرچاوەکە ڕاژە بکە** — لە کۆمپیوتەرەکەت:
    ```bash
    pip install -r requirements.txt
    sudo apt install ffmpeg
    python app.py        # -> http://0.0.0.0:5000
    ```
-2. **ئادریسی سەرچاوە لە ناو APKـدا دابنێ**: لە ناو ئەپەکە، لە menu (⚙) →
-   **Server URL**، ئادریسی کۆمپیوتەرەکەت بنووسە: `http://192.168.x.x:5000`
+2. **ئادریسی سەرچاوە لە ناو ئەپەکە دابنێ** — لە سەرەتای ئەپەکە، لە خاناتی
+   «ئادریسی سەرچاوە»، ئادریسی کۆمپیوتەرەکەت بنووسە: `http://192.168.x.x:5000`
    (فەرمووە لەسەر هەمان WiFi/LAN).
-3. ڤیدیۆ باربکە و سەبەتایتەکان دروست بکە: وەک وێب ئەپەکە.
+3. ڤیدیۆ هەڵبژێرە → دوخەکانی بگۆڕە → **دروستکردن**. progress دەبینیت،
+   سەبەتایتەکان لە لیستدا دەبن، دواتر **داگرتن** (SRT/VTT/JSON) و **بینینی ڤیدیۆ**.
+
+## تێکەڵ / Features
+
+- هەڵبژاردنی ڤیدیۆ/دەنگ لە مۆبایل (Storage Access Framework)
+- هەڵبژاردنی زمان، مۆدێل، فۆرمات، بڕی کۆتا
+- ناوەڕۆکی live progress
+- لیستی سەبتایتەکان (دەکرێت بچیتە سەر ڤیدیۆ)
+- داگرتنی SRT/VTT/JSON
+- playbackی ڤیدیۆ بە سەبتایت لەسەر screen
 
 ## دروستکردن / Build
 
-دروستکردن لەسەر GitHub Actions دەکرێت: هەر pushێک APKی مۆرکراو دروست دەکات و
+دروستکردن لەسەر GitHub Actions دەکرێت — هەر pushێک APKی مۆرکراو دروست دەکات و
 لە **GitHub Releases** بڵاو دەکاتەوە (tag: `latest`). بۆ دروستکردنی دەستی:
 
 ```bash
@@ -37,7 +48,7 @@ KS_PASSWORD=autosub ./gradlew assembleRelease
 
 Keystore لە `keystore/keystore.p12` (PKCS12, password `autosub`, alias `autosubtitle`).
 بە `keystore/gen_keystore.sh` دروست دەکرێت. **واز لە keystore و passwordـەکە بهێنە**
-- بێتایە نەتوانیت APK نوێ بکەیتەوە لەسەر مۆبایلەکان کە ئەپەکەیان تێدا دانراوە.
+— بێتایە نەتوانیت APK نوێ بکەیتەوە لەسەر مۆبایلەکان کە ئەپەکەیان تێدا دانراوە.
 
 The keystore lives at `keystore/keystore.p12`. Keep it and its password safe,
 Android refuses updates unless the APK is signed with the same key.

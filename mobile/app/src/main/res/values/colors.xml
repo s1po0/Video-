@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="bg">#0f0f0f</color>
+    <color name="panel">#1f1f1f</color>
+    <color name="panel2">#272727</color>
+    <color name="line">#333333</color>
+    <color name="text">#f1f1f1</color>
+    <color name="muted">#aaaaaa</color>
+    <color name="red">#ff0033</color>
+    <color name="red_btn">#d4002a</color>
+    <color name="green">#2ba640</color>
+    <color name="active_cue">#3d0a14</color>
+    <color name="active_cue_line">#7a1226</color>
+</resources>
