@@ -16,3 +16,10 @@ experiments/
 *.wav
 *_burned.*
 *_subtitled.*
+
+# Android / Gradle build output (keep keystore committed — needed for signing)
+mobile/.gradle/
+mobile/build/
+mobile/app/build/
+mobile/local.properties
+mobile/.idea/

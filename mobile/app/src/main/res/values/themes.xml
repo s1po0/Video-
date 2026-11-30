@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.AutoSubtitle" parent="Theme.AppCompat.DayNight.NoActionBar">
+        <item name="colorPrimary">#ff0033</item>
+        <item name="colorPrimaryDark">#cc0029</item>
+        <item name="colorAccent">#ff0033</item>
+    </style>
+</resources>

@@ -81,11 +81,23 @@ python app.py
 1. ڤیدیۆکەت لە YouTube Studio باربکە
 2. **Subtitles** ← **Add language** ← **Upload file** ← فایلی `.srt` یان `.vtt` هەڵبژێرە
 
+## مۆبایل / Mobile APK
+
+ئەپەکە دەتوانرێت بکرێت بە **APK** بۆ مۆبایل — تەنیا دەرکەیەکی WebViewـی وێب ئەپەکەیە.
+Mۆاریمی transcription لەسەر کۆمپیوتەری ئێوە کار دەکات. APKی مۆرکراو بە خۆکار لە
+**GitHub Releases** دروست و بڵاو دەکرێتەوە.
+
+A mobile APK is available: it is a WebView shell for the web UI (transcription runs
+on your PC/server). A signed APK is auto-built and published to GitHub Releases on
+every push — see [mobile/README.md](mobile/README.md).
+
 ## پێکهاتە / Structure
 
 ```
 auto_subtitle.py   # core engine + CLI (Whisper, SRT/VTT, burn/mux)
 app.py             # Flask web UI
 templates/         # web interface
+mobile/            # Android APK project (WebView shell) + signing keystore
+.github/workflows/ # GitHub Actions: build & release the APK
 requirements.txt
 ```

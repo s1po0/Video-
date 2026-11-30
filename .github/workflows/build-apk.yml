@@ -1,0 +1,61 @@
+name: Build & Release APK
+
+on:
+  push:
+    branches: [ "arena/1ec2bce4-video", "main" ]
+    paths:
+      - "mobile/**"
+      - ".github/workflows/build-apk.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Build release APK (Gradle)
+        working-directory: mobile
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+        env:
+          KS_PASSWORD: autosub
+
+      - name: Locate signed APK
+        id: apk
+        run: |
+          APK=$(find mobile/app/build/outputs/apk -name "app-release.apk" | head -1)
+          echo "path=$APK" >> $GITHUB_OUTPUT
+          echo "Found APK: $APK"
+
+      - name: Upload APK artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: autosubtitle-apk
+          path: ${{ steps.apk.outputs.path }}
+
+      - name: Release APK (update "latest")
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: "Auto Subtitle APK"
+          body: |
+            Auto Subtitle mobile APK (release-signed).
+            Updates automatically on every push to this branch.
+          files: ${{ steps.apk.outputs.path }}
+          update_tag: true
+          allow_updates: true
