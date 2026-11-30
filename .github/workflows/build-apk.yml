@@ -38,7 +38,16 @@ jobs:
         working-directory: mobile
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          set +e
+          ./gradlew assembleRelease --no-daemon --stacktrace > /tmp/gradle_build.log 2>&1
+          RC=$?
+          set -e
+          if [ "$RC" -ne 0 ]; then
+            echo "::error::Gradle build FAILED (exit $RC)::Last 60 log lines:"
+            tail -n 60 /tmp/gradle_build.log | sed 's/^/::error::Build log::/'
+            exit "$RC"
+          fi
+          echo "Gradle build succeeded."
         env:
           KS_PASSWORD: autosub
 
