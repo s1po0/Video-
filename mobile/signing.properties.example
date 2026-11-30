@@ -1,0 +1,32 @@
+# Copy this file to mobile/signing.properties and fill in YOUR OWN key details.
+#
+# mobile/signing.properties is gitignored, so your keystore path and passwords
+# are NEVER committed to GitHub and NEVER sent to CI. Only this example file
+# (with placeholders) is tracked.
+#
+# 1) Generate a keystore first (one-time), e.g.:
+#    keytool -genkeypair -v \
+#      -keystore /home/you/.android/autosubtitle-release.keystore \
+#      -alias autosubtitle \
+#      -keyalg RSA -keysize 2048 -validity 10000 \
+#      -storetype PKCS12 \
+#      -storepass YOUR_KEYSTORE_PASSWORD \
+#      -keypass YOUR_KEY_PASSWORD \
+#      -dname "CN=autosubtitle-release, OU=AutoSubtitle, O=AutoSubtitle, C=IQ"
+#
+# 2) Fill in the values below, then run:  mobile/build_apk.sh
+
+# Absolute path to YOUR keystore file
+keystore.file=/home/you/.android/autosubtitle-release.keystore
+
+# Password protecting the keystore
+keystore.password=YOUR_KEYSTORE_PASSWORD
+
+# Alias of the signing key inside the keystore
+key.alias=autosubtitle
+
+# Password protecting the signing key (often the same as the keystore password)
+key.password=YOUR_KEY_PASSWORD
+
+# Keystore format: PKCS12 or JKS
+keystore.type=PKCS12

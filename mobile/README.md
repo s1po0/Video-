@@ -33,22 +33,48 @@ upload, progress, caption list, downloads, and playback.
 
 ## دروستکردن / Build
 
-دروستکردن لەسەر GitHub Actions دەکرێت — هەر pushێک APKی مۆرکراو دروست دەکات و
-لە **GitHub Releases** بڵاو دەکاتەوە (tag: `latest`). بۆ دروستکردنی دەستی:
+دروستکردن لەسەر GitHub Actions دەکرێت — هەر pushێک APK دروست دەکات و لە
+**GitHub Releases** بڵاو دەکاتەوە (tag: `latest`)، بەڵام **تەنها ئەگەر keyـەکە
+لە GitHub Secrets هەبێت** مۆرکراو (signed) دەبێت. بۆ دروستکردنی دەستی:
 
 ```bash
 # پێویستە: JDK 17 + Android SDK
 cd mobile
 chmod +x gradlew
-KS_PASSWORD=autosub ./gradlew assembleRelease
-# APK: app/build/outputs/apk/release/app-release.apk
+./gradlew assembleRelease
+# بێ signing.properties، APKی ئیمزانەکراو دروست دەبێت.
 ```
 
-## مۆرکردن / Signing
+## مۆرکردن / Signing (بە keyـی خۆت)
 
-Keystore لە `keystore/keystore.p12` (PKCS12, password `autosub`, alias `autosubtitle`).
-بە `keystore/gen_keystore.sh` دروست دەکرێت. **واز لە keystore و passwordـەکە بهێنە**
-— بێتایە نەتوانیت APK نوێ بکەیتەوە لەسەر مۆبایلەکان کە ئەپەکەیان تێدا دانراوە.
+Key و passwordـەکان لە `mobile/signing.properties` وەردەگرێت، کە
+**gitignoredـە و هەرگیز ناچێتە ناو GitHub**. بەم شێوەیە ئیمزا دەکەیت:
 
-The keystore lives at `keystore/keystore.p12`. Keep it and its password safe,
-Android refuses updates unless the APK is signed with the same key.
+```bash
+# 1) نموونەکە کۆپی بکە و دابنێ
+cp mobile/signing.properties.example mobile/signing.properties
+
+# 2) keystoreـەکە دروست بکە (یەک جار)
+keytool -genkeypair -v \
+  -keystore /home/you/.android/autosubtitle-release.keystore \
+  -alias autosubtitle -keyalg RSA -keysize 2048 -validity 10000 \
+  -storetype PKCS12 -storepass YOUR_KEYSTORE_PASS -keypass YOUR_KEY_PASS \
+  -dname "CN=autosubtitle-release, OU=AutoSubtitle, O=AutoSubtitle, C=IQ"
+
+# 3) ناوەڕۆکی signing.properties بگۆڕە بۆ ڕێگا و پاسۆکی خۆت
+
+# 4) دروست بکە و مۆر بکە
+bash mobile/build_apk.sh
+# APKی مۆرکراو: mobile/app/build/outputs/apk/release/app-release.apk
+```
+
+**واز لە keystore و passwordـەکە بهێنە** — بێتایە نەتوانیت APK نوێ بکەیتەوە
+لەسەر مۆبایلەکان کە ئەپەکەیان تێدا دانراوە. Android ڕەوت ناكات unless the APK
+هەمان keyـی پێشتر بەکارهاتووە.
+
+The signing key is read from `mobile/signing.properties` (gitignored, never
+committed). Keep your keystore and passwords safe; Android refuses updates
+unless the APK is signed with the same key. To let CI sign automatically, add
+`KS_KEYSTORE_B64` (base64 of your keystore file) and `KS_PASSWORD` to the
+repository Secrets — otherwise CI builds an unsigned APK and does not touch the
+`latest` release.

@@ -31,16 +31,35 @@ jobs:
           echo "ANDROID_HOME=$ANDROID_HOME" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$ANDROID_HOME" >> "$GITHUB_ENV"
           yes | sdkmanager --licenses > /dev/null 2>&1 || true
-          echo "sdkmanager --list_installed"
           sdkmanager --list_installed 2>/dev/null | head -20
+
+      - name: Provide signing key from secrets
+        run: |
+          # If the owner added their keystore + passwords to GitHub Secrets,
+          # write mobile/signing.properties so the release APK is signed.
+          # Otherwise the APK is built UNSIGNED and the release step is skipped
+          # (an unsigned APK cannot be installed on a phone, so we never
+          # overwrite the existing signed "latest" release with one).
+          if [ -n "${KS_KEYSTORE_B64:-}" ]; then
+            echo "$KS_KEYSTORE_B64" | base64 -d > mobile/keystore/mykeystore.p12
+            chmod 600 mobile/keystore/mykeystore.p12
+            cat > mobile/signing.properties <<EOF
+keystore.file=${GITHUB_WORKSPACE}/mobile/keystore/mykeystore.p12
+keystore.password=${KS_PASSWORD}
+key.alias=${KS_KEY_ALIAS:-autosubtitle}
+key.password=${KS_PASSWORD}
+keystore.type=PKCS12
+EOF
+            echo "Signing key provided from secrets; APK will be signed."
+          else
+            echo "No signing key secrets found; building unsigned APK."
+          fi
 
       - name: Build release APK (Gradle)
         working-directory: mobile
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease --no-daemon --stacktrace
-        env:
-          KS_PASSWORD: autosub
 
       - name: Locate signed APK
         id: apk
@@ -48,6 +67,12 @@ jobs:
           APK=$(find mobile/app/build/outputs/apk -name "app-release.apk" | head -1)
           echo "path=$APK" >> $GITHUB_OUTPUT
           echo "Found APK: $APK"
+          # A signed APK contains a META-INF signature block.
+          if unzip -l "$APK" 2>/dev/null | grep -q "META-INF/"; then
+            echo "signed=true" >> $GITHUB_OUTPUT
+          else
+            echo "signed=false" >> $GITHUB_OUTPUT
+          fi
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
@@ -56,13 +81,14 @@ jobs:
           path: ${{ steps.apk.outputs.path }}
 
       - name: Release APK (update "latest")
+        if: steps.apk.outputs.signed == 'true'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
           name: "Auto Subtitle APK"
           body: |
-            Auto Subtitle mobile APK (release-signed).
-            Updates automatically on every push to this branch.
+            Auto Subtitle mobile APK (release-signed with the owner's key).
+            Updates automatically when a signing key is configured in GitHub Secrets.
           files: ${{ steps.apk.outputs.path }}
           update_tag: true
           allow_updates: true

@@ -17,9 +17,11 @@ experiments/
 *_burned.*
 *_subtitled.*
 
-# Android / Gradle build output (keep keystore committed — needed for signing)
+# Android / Gradle build output
+# signing.properties holds YOUR key + passwords; never commit it.
 mobile/.gradle/
 mobile/build/
 mobile/app/build/
 mobile/local.properties
 mobile/.idea/
+mobile/signing.properties
