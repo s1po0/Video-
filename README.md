@@ -1,6 +1,6 @@
-# Auto Subtitle — سەبەتایتی خۆکار
+# Auto Subtitle: سەبەتایتی خۆکار
 
-دروستکەری سەبەتایتی خۆکار بە شێوازی **YouTube Auto Captions** — دەنگی ڤیدیۆ دەگۆڕێت بۆ سەبەتایت بە بەکارهێنانی **OpenAI Whisper AI** (پشتیوانی لە ٩٩ زمان، لەوانە **کوردی سۆرانی**).
+دروستکەری سەبەتایتی خۆکار بە شێوازی **YouTube Auto Captions**: دەنگی ڤیدیۆ دەگۆڕێت بۆ سەبەتایت بە بەکارهێنانی **OpenAI Whisper AI** (پشتیوانی لە ٩٩ زمان، لەوانە **کوردی سۆرانی**).
 
 A YouTube-style auto caption generator: turns video/audio speech into SRT/VTT subtitles using Whisper AI (99 languages, incl. Kurdish Sorani).
 
@@ -9,7 +9,7 @@ A YouTube-style auto caption generator: turns video/audio speech into SRT/VTT su
 1. دەنگی ڤیدیۆ دەردەهێنرێت (ffmpeg)
 2. دەق لە دەنگ دروست دەکرێت بە Whisper AI
 3. سەبەتایتەکان بە ستایلی یوتیوب ڕێکدەخرێن (٢ دێڕ، ٤٢ پیت/دێڕ، ١–٧ چرکە)
-4. فایلەکانی SRT / VTT / JSON دروست دەبن — یان دەسووتێنرێنە ناو ڤیدیۆکە
+4. فایلەکانی SRT / VTT / JSON دروست دەبن: یان دەسووتێنرێنە ناو ڤیدیۆکە
 
 ## دامەزراندن / Install
 
@@ -18,10 +18,10 @@ pip install -r requirements.txt     # Flask + faster-whisper
 sudo apt install ffmpeg             # Ubuntu/Debian (or: brew install ffmpeg)
 ```
 
-## بەکارهێنان — CLI
+## بەکارهێنان: CLI
 
 ```bash
-# بنەڕەتی — auto-detect language
+# بنەڕەتی: auto-detect language
 python auto_subtitle.py video.mp4
 
 # کوردی سۆرانی بە مۆدێلی باشتر
@@ -33,11 +33,11 @@ python auto_subtitle.py video.mp4 --format vtt --burn
 # تێکەڵکردنی سەبەتایت وەک تراکێکی ناو ڤیدیۆ
 python auto_subtitle.py video.mp4 --mux
 
-# نەخشە — بێ مۆدێل، بۆ تاقیکردنەوە
+# نەخشە: بێ مۆدێل، بۆ تاقیکردنەوە
 python auto_subtitle.py --demo --duration 60
 ```
 
-## ڤیدیۆی درێژ — Long Videos
+## ڤیدیۆی درێژ: Long Videos
 
 ڤیدیۆ درێژەکان بە شێوازی **کۆتا (chunked)** كەسەوە: دەنگی ڤیدیۆکە دەکرێتە کۆتایی
 `--chunk-seconds` (بەپێی ڕێکخستن ١٠ خولەک)، هەر کۆتایهەکە بە تایبەتی دەتوێتەوە و
@@ -67,7 +67,7 @@ python auto_subtitle.py long_video.mp4 --chunk-seconds 30
 | `--mux` | تێکەڵکردن وەک تراکی سەبەتایت (soft subtitle) |
 | `--demo` | نەخشە بێ مۆدێلی AI |
 
-## بەکارهێنان — وێب ئاپ / Web UI
+## بەکارهێنان: وێب ئاپ / Web UI
 
 ```bash
 python app.py
@@ -83,13 +83,13 @@ python app.py
 
 ## مۆبایل / Mobile APK
 
-ئەپەکە دەتوانرێت بکرێت بە **APK** بۆ مۆبایل — تەنیا دەرکەیەکی WebViewـی وێب ئەپەکەیە.
+ئەپەکە دەتوانرێت بکرێت بە **APK** بۆ مۆبایل: تەنیا دەرکەیەکی WebViewـی وێب ئەپەکەیە.
 Mۆاریمی transcription لەسەر کۆمپیوتەری ئێوە کار دەکات. APKی مۆرکراو بە خۆکار لە
 **GitHub Releases** دروست و بڵاو دەکرێتەوە.
 
 A mobile APK is available: it is a WebView shell for the web UI (transcription runs
 on your PC/server). A signed APK is auto-built and published to GitHub Releases on
-every push — see [mobile/README.md](mobile/README.md).
+every push: see [mobile/README.md](mobile/README.md).
 
 ## پێکهاتە / Structure
 

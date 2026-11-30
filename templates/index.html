@@ -3,19 +3,29 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Auto Subtitle — سەبەتایتی خۆکار</title>
+<title>Auto Subtitle: سەبەتایتی خۆکار</title>
 <style>
   :root{
     --bg:#0f0f0f; --panel:#1f1f1f; --panel2:#272727; --line:#333;
-    --text:#f1f1f1; --muted:#aaa; --red:#ff0033; --green:#2ba640;
+    --text:#f1f1f1; --muted:#aaa; --red:#ff0033; --red-btn:#d4002a; --green:#2ba640;
   }
   *{box-sizing:border-box}
   body{margin:0;background:var(--bg);color:var(--text);
        font-family:"Segoe UI",Tahoma,"Noto Sans Arabic",Arial,sans-serif}
+  /* Base interaction layer (R-39): enabled controls show pointer, disabled show not-allowed */
+  button, a, .cue{cursor:pointer}
+  button:disabled{cursor:not-allowed}
+  /* Visible focus indicator (R-32) */
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible{
+    outline:2px solid var(--red);outline-offset:2px}
+  /* Reduced motion (R-39) */
+  @media (prefers-reduced-motion: reduce){
+    .progress-fill{transition:none}
+  }
   header{padding:18px 24px;border-bottom:1px solid var(--line);
          display:flex;align-items:center;gap:14px;flex-wrap:wrap}
   .logo{width:38px;height:38px;border-radius:10px;background:var(--red);
-        display:grid;place-items:center;font-size:20px}
+        display:grid;place-items:center;font-size:20px;flex:none}
   h1{font-size:20px;margin:0}
   .sub{color:var(--muted);font-size:13px}
   main{display:grid;grid-template-columns:1fr 360px;gap:20px;
@@ -32,27 +42,28 @@
         white-space:pre-line;max-width:92%}
   .cc-btn{position:absolute;bottom:8px;left:10px;background:rgba(0,0,0,.7);
         color:#fff;border:1px solid #555;border-radius:6px;padding:3px 9px;
-        font-weight:700;cursor:pointer;font-size:13px}
+        font-weight:700;font-size:13px}
   .cc-btn.off{opacity:.45}
   .empty-player{aspect-ratio:16/9;display:grid;place-items:center;color:var(--muted);
         font-size:15px;text-align:center;padding:20px}
-  .cue-list{max-height:340px;overflow:auto;margin-top:14px}
-  .cue{display:flex;gap:10px;padding:8px 10px;border-radius:8px;cursor:pointer;
-       font-size:14px;border:1px solid transparent}
+  .cue-list{list-style:none;margin:0;padding:0;max-height:340px;overflow:auto;margin-top:14px}
+  .cue{display:flex;gap:10px;width:100%;padding:8px 10px;border-radius:8px;
+       font-size:14px;font-family:inherit;color:var(--text);
+       background:transparent;border:1px solid transparent;text-align:start}
   .cue:hover{background:var(--panel2)}
   .cue.active{background:#3d0a14;border-color:#7a1226}
-  .cue time{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;
+  .cue-time{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;
        font-size:12px;padding-top:2px}
-  .cue p{margin:0;white-space:pre-line}
+  .cue-text{margin:0;white-space:pre-line}
   label{display:block;font-size:13px;color:var(--muted);margin:14px 0 6px}
   select,input[type=file],input[type=number]{width:100%;background:var(--panel2);
         color:var(--text);border:1px solid var(--line);border-radius:8px;padding:9px}
   .row{display:flex;gap:10px}.row>*{flex:1}
   .checks{display:flex;gap:16px;flex-wrap:wrap;margin-top:14px;font-size:14px}
   .checks label{display:flex;gap:6px;align-items:center;margin:0;color:var(--text)}
-  button.primary{width:100%;margin-top:18px;background:var(--red);color:#fff;
-        border:0;border-radius:10px;padding:13px;font-size:16px;font-weight:700;cursor:pointer}
-  button.primary:disabled{opacity:.5;cursor:wait}
+  button.primary{width:100%;margin-top:18px;background:var(--red-btn);color:#fff;
+        border:0;border-radius:10px;padding:13px;font-size:16px;font-weight:700}
+  button.primary:disabled{opacity:.5}
   .status{margin-top:14px;font-size:14px;color:var(--muted);min-height:20px}
   .progress-wrap{margin-top:14px}
   .progress-bar{height:10px;background:var(--panel2);border-radius:6px;overflow:hidden}
@@ -73,7 +84,7 @@
 <header>
   <div class="logo">▶</div>
   <div>
-    <h1>Auto Subtitle — سەبەتایتی خۆکار</h1>
+    <h1>Auto Subtitle: سەبەتایتی خۆکار</h1>
     <div class="sub">YouTube-style auto captions · Whisper AI · کوردی، عەرەبی، ئینگلیزی و ٩٩ زمان</div>
   </div>
 </header>
@@ -82,21 +93,21 @@
   <section class="card">
     <div class="player-wrap">
       <div class="empty-player" id="emptyPlayer">ڤیدیۆیەک هەڵبژێرە بۆ بینینی سەبەتایتەکان<br>Upload a video to preview captions</div>
-      <video id="player" controls playsinline style="display:none"></video>
+      <video id="player" controls playsinline width="640" height="360" style="display:none"></video>
       <div class="caption-overlay" id="captionOverlay"></div>
-      <button class="cc-btn" id="ccBtn" title="Caption on/off">CC</button>
+      <button class="cc-btn" id="ccBtn" type="button" title="Caption on/off">CC</button>
     </div>
-    <div class="cue-list" id="cueList"></div>
+    <ul class="cue-list" id="cueList"></ul>
   </section>
 
   <aside class="card">
     <form id="form">
-      <label>ڤیدیۆ / دەنگ — Video or audio file</label>
+      <label for="file">ڤیدیۆ / دەنگ (Video or audio file)</label>
       <input type="file" id="file" accept="video/*,audio/*">
 
       <div class="row">
         <div>
-          <label>زمان — Language</label>
+          <label for="language">زمان (Language)</label>
           <select id="language">
             {% for code, name in languages.items() %}
             <option value="{{ code }}" {% if code == 'auto' %}selected{% endif %}>{{ name }}</option>
@@ -104,7 +115,7 @@
           </select>
         </div>
         <div>
-          <label>مۆدێل — Model</label>
+          <label for="model">مۆدێل (Model)</label>
           <select id="model">
             {% for m in models %}
             <option value="{{ m }}" {% if m == 'base' %}selected{% endif %}>{{ m }}</option>
@@ -115,7 +126,7 @@
 
       <div class="row">
         <div>
-          <label>فۆرمات — Format</label>
+          <label for="format">فۆرمات (Format)</label>
           <select id="format">
             <option value="both">SRT + VTT</option>
             <option value="srt">SRT</option>
@@ -124,21 +135,21 @@
           </select>
         </div>
         <div>
-          <label>ماوەی نەخشە (چرکە) — Demo length</label>
+          <label for="duration">ماوەی نەخشە (چرکە): Demo length</label>
           <input type="number" id="duration" value="60" min="10" max="3600">
         </div>
       </div>
 
-      <label>بڕی کۆتا (چرکە، 0 = هەموو ڤیدیۆکە) — Chunk size (sec, 0 = whole file)</label>
+      <label for="chunk">بڕی کۆتا (چرکە، 0 = هەموو ڤیدیۆکە): Chunk size (sec, 0 = whole file)</label>
       <input type="number" id="chunk" value="600" min="0" step="10">
 
       <div class="checks">
-        <label><input type="checkbox" id="demo"> نەخشە — Demo (بێ مۆدێل)</label>
-        <label><input type="checkbox" id="burn" {% if not has_ffmpeg %}disabled{% endif %}> سووتاندن — Burn</label>
-        <label><input type="checkbox" id="mux" {% if not has_ffmpeg %}disabled{% endif %}> تێکەڵ — Mux</label>
+        <label><input type="checkbox" id="demo"> نەخشە (Demo، بێ مۆدێل)</label>
+        <label><input type="checkbox" id="burn" {% if not has_ffmpeg %}disabled{% endif %}> سووتاندن (Burn)</label>
+        <label><input type="checkbox" id="mux" {% if not has_ffmpeg %}disabled{% endif %}> تێکەڵ (Mux)</label>
       </div>
 
-      <button class="primary" id="go" type="submit">دروستکردن — Generate Captions</button>
+      <button class="primary" id="go" type="submit">دروستکردن (Generate Captions)</button>
       <div class="progress-wrap" id="progressWrap" style="display:none">
         <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
         <div class="status" id="status"></div>
@@ -148,7 +159,7 @@
       <p class="hint">
         مۆدێلی ئێستا: <span class="badge">{{ engine }}</span><br>
         بۆ بەکارهێنانی ڕاستەقینە: <code>pip install faster-whisper</code> و <code>ffmpeg</code> دابەزێنە.<br>
-        بۆ یوتیوب: فایلەکانی SRT/VTT لە YouTube Studio ← Subtitles باربکە.
+        بۆ یوتیوب: فایلەکانی SRT/VTT لە YouTube Studio لە بەشی Subtitles باربکە.
       </p>
     </form>
   </aside>
@@ -161,7 +172,11 @@ const player = $("player"), overlay = $("captionOverlay"),
       downloadsEl = $("downloads"), metaEl = $("meta"), ccBtn = $("ccBtn");
 let cues = [], ccOn = true, activeIdx = -1;
 
-ccBtn.onclick = () => { ccOn = !ccOn; ccBtn.classList.toggle("off", !ccOn); renderCaption(); };
+ccBtn.addEventListener("click", () => {
+  ccOn = !ccOn;
+  ccBtn.classList.toggle("off", !ccOn);
+  renderCaption();
+});
 
 function fmt(t){
   const m = Math.floor(t/60), s = Math.floor(t%60);
@@ -184,12 +199,15 @@ player.addEventListener("seeked", renderCaption);
 
 function renderCues(){
   cueList.innerHTML = "";
-  cues.forEach((c,i)=>{
-    const div = document.createElement("div");
-    div.className = "cue";
-    div.innerHTML = `<time>${fmt(c.start)} – ${fmt(c.end)}</time><p>${c.text.replace(/</g,"&lt;")}</p>`;
-    div.onclick = () => { player.currentTime = c.start; player.play(); };
-    cueList.appendChild(div);
+  cues.forEach((c)=>{
+    const li = document.createElement("li");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "cue";
+    btn.innerHTML = `<span class="cue-time">${fmt(c.start)} – ${fmt(c.end)}</span><span class="cue-text">${c.text.replace(/</g,"&lt;")}</span>`;
+    btn.addEventListener("click", () => { player.currentTime = c.start; player.play(); });
+    li.appendChild(btn);
+    cueList.appendChild(li);
   });
 }
 
@@ -197,7 +215,7 @@ $("form").addEventListener("submit", async e => {
   e.preventDefault();
   const demo = $("demo").checked;
   const file = $("file").files[0];
-  if(!demo && !file){ statusEl.textContent = "تکایە ڤیدیۆیەک هەڵبژێرە — please choose a file."; return; }
+  if(!demo && !file){ statusEl.textContent = "تکایە ڤیدیۆیەک هەڵبژێرە (please choose a file)."; return; }
 
   const fd = new FormData();
   if(file) fd.append("video", file);
@@ -229,7 +247,7 @@ $("form").addEventListener("submit", async e => {
       clearInterval(poll); $("go").disabled = false;
       $("progressFill").style.width = "100%";
       statusEl.className = "status done";
-      statusEl.textContent = `تەواو بوو! ${j.cues.length} سەبەتایت دروستکرا — Done!`;
+      statusEl.textContent = `تەواو بوو! ${j.cues.length} سەبەتایت دروستکرا (Done).`;
       cues = j.cues; renderCues();
       if(j.media_url){
         player.src = j.media_url; player.style.display = "block";

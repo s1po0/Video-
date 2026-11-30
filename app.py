@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-Auto Subtitle — Web UI (Flask)
+Auto Subtitle: Web UI (Flask)
 ================================
 
 وێب ئاپ بۆ دروستکردنی سەبەتایتی خۆکار بە شێوازی YouTube

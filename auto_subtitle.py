@@ -42,50 +42,50 @@ MODELS = ["tiny", "base", "small", "medium", "large", "turbo"]
 # Whisper language codes (99 supported). Kurdish first :)
 LANGUAGES = {
     "auto": "Auto-detect (خۆکار)",
-    "ckb": "Kurdish (Sorani) — کوردی سۆرانی",
-    "kmr": "Kurdish (Kurmanji) — Kurmancî",
-    "ar": "Arabic — العربية",
+    "ckb": "Kurdish (Sorani), کوردی سۆرانی",
+    "kmr": "Kurdish (Kurmanji), Kurmancî",
+    "ar": "Arabic (العربية)",
     "en": "English",
-    "tr": "Turkish — Türkçe",
-    "fa": "Persian — فارسی",
-    "de": "German — Deutsch",
-    "fr": "French — Français",
-    "es": "Spanish — Español",
-    "it": "Italian — Italiano",
-    "pt": "Portuguese — Português",
-    "ru": "Russian — Русский",
-    "nl": "Dutch — Nederlands",
-    "pl": "Polish — Polski",
-    "uk": "Ukrainian — Українська",
-    "hi": "Hindi — हिन्दी",
-    "zh": "Chinese — 中文",
-    "ja": "Japanese — 日本語",
-    "ko": "Korean — 한국어",
-    "id": "Indonesian — Bahasa Indonesia",
-    "vi": "Vietnamese — Tiếng Việt",
-    "th": "Thai — ไทย",
-    "sv": "Swedish — Svenska",
-    "da": "Danish — Dansk",
-    "fi": "Finnish — Suomi",
-    "no": "Norwegian — Norsk",
-    "el": "Greek — Ελληνικά",
-    "cs": "Czech — Čeština",
-    "ro": "Romanian — Română",
-    "hu": "Hungarian — Magyar",
-    "he": "Hebrew — עברית",
-    "ur": "Urdu — اردو",
-    "bn": "Bengali — বাংলা",
-    "ta": "Tamil — தமிழ்",
-    "te": "Telugu — తెలుగు",
-    "ml": "Malayalam — മലയാളം",
-    "ms": "Malay — Bahasa Melayu",
-    "tl": "Tagalog — Tagalog",
-    "sw": "Swahili — Kiswahili",
-    "yo": "Yoruba — Yorùbá",
-    "ha": "Hausa — Hausa",
-    "am": "Amharic — አማርኛ",
-    "so": "Somali — Soomaali",
-    "ps": "Pashto — پښتو",
+    "tr": "Turkish (Türkçe)",
+    "fa": "Persian (فارسی)",
+    "de": "German (Deutsch)",
+    "fr": "French (Français)",
+    "es": "Spanish (Español)",
+    "it": "Italian (Italiano)",
+    "pt": "Portuguese (Português)",
+    "ru": "Russian (Русский)",
+    "nl": "Dutch (Nederlands)",
+    "pl": "Polish (Polski)",
+    "uk": "Ukrainian (Українська)",
+    "hi": "Hindi (हिन्दी)",
+    "zh": "Chinese (中文)",
+    "ja": "Japanese (日本語)",
+    "ko": "Korean (한국어)",
+    "id": "Indonesian (Bahasa Indonesia)",
+    "vi": "Vietnamese (Tiếng Việt)",
+    "th": "Thai (ไทย)",
+    "sv": "Swedish (Svenska)",
+    "da": "Danish (Dansk)",
+    "fi": "Finnish (Suomi)",
+    "no": "Norwegian (Norsk)",
+    "el": "Greek (Ελληνικά)",
+    "cs": "Czech (Čeština)",
+    "ro": "Romanian (Română)",
+    "hu": "Hungarian (Magyar)",
+    "he": "Hebrew (עברית)",
+    "ur": "Urdu (اردو)",
+    "bn": "Bengali (বাংলা)",
+    "ta": "Tamil (தமிழ்)",
+    "te": "Telugu (తెలుగు)",
+    "ml": "Malayalam (മലയാളം)",
+    "ms": "Malay (Bahasa Melayu)",
+    "tl": "Tagalog (Tagalog)",
+    "sw": "Swahili (Kiswahili)",
+    "yo": "Yoruba (Yorùbá)",
+    "ha": "Hausa (Hausa)",
+    "am": "Amharic (አማርኛ)",
+    "so": "Somali (Soomaali)",
+    "ps": "Pashto (پښتو)",
     "ku": "Kurdish (legacy code)",
 }
 
@@ -363,7 +363,7 @@ def _transcribe_chunked(media: Path, transcribe_one, chunk_seconds: float,
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
         if media.suffix.lower() == ".wav":
-            wav = media  # already PCM audio — no re-encode needed
+            wav = media  # already PCM audio, no re-encode needed
         else:
             wav = extract_audio(media, tmp / "audio.wav")
         duration = _wav_duration(wav)
@@ -410,7 +410,7 @@ def transcribe_faster_whisper(media: Path, model_size: str, language: str,
         if has_ffmpeg():
             return _transcribe_chunked(media, transcribe_one, chunk_seconds, progress)
         if progress:
-            progress("ffmpeg not found — transcribing whole file (no chunking)", None)
+            progress("ffmpeg not found (transcribing whole file (no chunking))", None)
     return transcribe_one(media)
 
 
@@ -441,7 +441,7 @@ def transcribe_openai_whisper(media: Path, model_size: str, language: str,
         if has_ffmpeg():
             return _transcribe_chunked(media, transcribe_one, chunk_seconds, progress)
         if progress:
-            progress("ffmpeg not found — transcribing whole file (no chunking)", None)
+            progress("ffmpeg not found (transcribing whole file (no chunking))", None)
     return transcribe_one(media)
 
 
@@ -557,7 +557,7 @@ def generate(media: Path | None = None, output_dir: Path | None = None,
 
         chosen = pick_engine(engine)
         if chosen == "demo":
-            log("No Whisper engine installed — falling back to demo captions.")
+            log("No Whisper engine installed (falling back to demo captions.)")
             log("Install one with:  pip install faster-whisper")
             cues, meta = demo_cues(duration=duration, language=language)
         elif chosen == "faster-whisper":
@@ -616,7 +616,7 @@ def generate(media: Path | None = None, output_dir: Path | None = None,
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        description="Auto Subtitle Generator — YouTube-style captions from video/audio",
+        description="Auto Subtitle Generator (YouTube-style captions from video/audio)",
         formatter_class=argparse.ArgumentDefaultsHelpFormatter,
     )
     p.add_argument("input", nargs="?", help="Video/audio file (omit with --demo)")

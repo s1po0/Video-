@@ -15,7 +15,7 @@ import android.widget.Toast;
 import androidx.appcompat.app.AppCompatActivity;
 
 /**
- * Auto Subtitle — mobile shell.
+ * Auto Subtitle: mobile shell.
  *
  * This APK is a WebView wrapper around the Flask web UI (app.py). The actual
  * transcription engine (Whisper + ffmpeg) runs on the user's PC/server that
@@ -80,19 +80,19 @@ public class MainActivity extends AppCompatActivity {
         input.setSelection(input.getText().length());
 
         new AlertDialog.Builder(this)
-                .setTitle("بۆردەی سەرچاوە — Server URL")
-                .setMessage("ئادریسی وێب ئەپەکە داتخۆنە — Enter the address of app.py running on your PC")
+                .setTitle("بۆردەی سەرچاوە: Server URL")
+                .setMessage("ئادریسی وێب ئەپەکە داتخۆنە: Enter the address of app.py running on your PC")
                 .setView(input)
-                .setPositiveButton("پاشەكشە — Save", (d, w) -> {
+                .setPositiveButton("پاشەكشە: Save", (d, w) -> {
                     String url = input.getText().toString().trim();
                     if (!url.startsWith("http://") && !url.startsWith("https://")) {
                         url = "http://" + url;
                     }
                     saveServerUrl(url);
                     webView.loadUrl(url);
-                    Toast.makeText(this, "سڕ멥 بوو — Saved", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(this, "سڕ멥 بوو: Saved", Toast.LENGTH_SHORT).show();
                 })
-                .setNegativeButton("وەستاند — Cancel", null)
+                .setNegativeButton("وەستاند: Cancel", null)
                 .show();
     }
 
