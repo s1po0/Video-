@@ -71,8 +71,10 @@ jobs:
           fi
           echo "path=$APK" >> $GITHUB_OUTPUT
           echo "Found APK: $APK"
-          # A signed APK contains a META-INF signature block.
-          if [ -n "$APK" ] && unzip -l "$APK" 2>/dev/null | grep -q "META-INF/"; then
+          # A signed APK contains signature files under META-INF (.SF/.RSA/.DSA/.EC).
+          # An unsigned APK may still have META-INF/MANIFEST.MF, so match only
+          # signature files to avoid false positives.
+          if [ -n "$APK" ] && unzip -l "$APK" 2>/dev/null | grep -qE "META-INF/[A-Za-z0-9_]+\.(SF|RSA|DSA|EC)"; then
             echo "signed=true" >> $GITHUB_OUTPUT
           else
             echo "signed=false" >> $GITHUB_OUTPUT
