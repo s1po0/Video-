@@ -1,6 +1,7 @@
 package com.example.autosubtitle;
 
 import android.app.Activity;
+import android.content.Intent;
 import android.os.Bundle;
 import android.view.Gravity;
 import android.widget.Button;
@@ -11,6 +12,7 @@ import android.widget.TextView;
 /**
  * Full-screen error viewer shown after a crash. The uncaught-exception
  * handler passes the error summary and full stack trace via intent extras.
+ * A "Share" button lets the user send the log elsewhere (e.g. to chat).
  */
 public class CrashActivity extends Activity {
 
@@ -46,6 +48,17 @@ public class CrashActivity extends Activity {
         detail.setTextSize(11f);
         scroll.addView(detail);
         root.addView(scroll);
+
+        Button share = new Button(this);
+        share.setText("Share");
+        share.setOnClickListener(v -> {
+            Intent send = new Intent(Intent.ACTION_SEND);
+            send.setType("text/plain");
+            send.putExtra(Intent.EXTRA_SUBJECT, "Auto Subtitle crash");
+            send.putExtra(Intent.EXTRA_TEXT, error + "\n\n" + (full == null ? "" : full));
+            startActivity(Intent.createChooser(send, "Share crash"));
+        });
+        root.addView(share);
 
         Button ok = new Button(this);
         ok.setText("OK");
