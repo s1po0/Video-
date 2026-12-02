@@ -21,10 +21,11 @@ public class CrashActivity extends Activity {
         super.onCreate(savedInstanceState);
 
         String error = getIntent().getStringExtra("error");
-        String full = getIntent().getStringExtra("full");
         if (error == null) {
             error = "Unknown error";
         }
+        final String errorFinal = error;
+        final String fullFinal = getIntent().getStringExtra("full");
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -37,14 +38,14 @@ public class CrashActivity extends Activity {
         root.addView(title);
 
         TextView summary = new TextView(this);
-        summary.setText(error);
+        summary.setText(errorFinal);
         summary.setTextSize(14f);
         summary.setPadding(0, 0, 0, 16);
         root.addView(summary);
 
         ScrollView scroll = new ScrollView(this);
         TextView detail = new TextView(this);
-        detail.setText(full == null ? "" : full);
+        detail.setText(fullFinal == null ? "" : fullFinal);
         detail.setTextSize(11f);
         scroll.addView(detail);
         root.addView(scroll);
@@ -55,7 +56,7 @@ public class CrashActivity extends Activity {
             Intent send = new Intent(Intent.ACTION_SEND);
             send.setType("text/plain");
             send.putExtra(Intent.EXTRA_SUBJECT, "Auto Subtitle crash");
-            send.putExtra(Intent.EXTRA_TEXT, error + "\n\n" + (full == null ? "" : full));
+            send.putExtra(Intent.EXTRA_TEXT, errorFinal + "\n\n" + (fullFinal == null ? "" : fullFinal));
             startActivity(Intent.createChooser(send, "Share crash"));
         });
         root.addView(share);
