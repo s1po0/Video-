@@ -63,7 +63,9 @@ jobs:
           EXIT=${PIPESTATUS[0]}
           if [ "$EXIT" -ne 0 ]; then
             echo "::error::Gradle build failed with exit code $EXIT"
-            tail -80 build.log | sed 's/^/::error::/'
+            sed -n '/What went wrong/,$p' build.log | head -40 | sed 's/^/::error::/'
+            echo "::error::--- build.log head ---"
+            head -30 build.log | sed 's/^/::error::/'
             exit "$EXIT"
           fi
 
