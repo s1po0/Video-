@@ -59,7 +59,20 @@ jobs:
         working-directory: mobile
         run: |
           chmod +x gradlew
-          ./gradlew assembleRelease --no-daemon --stacktrace
+          ./gradlew assembleRelease --no-daemon --stacktrace 2>&1 | tee build.log
+          EXIT=${PIPESTATUS[0]}
+          if [ "$EXIT" -ne 0 ]; then
+            echo "::error::Gradle build failed with exit code $EXIT"
+            tail -80 build.log | sed 's/^/::error::/'
+            exit "$EXIT"
+          fi
+
+      - name: Upload build log (on failure)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: mobile/build.log
 
       - name: Locate signed APK
         id: apk
