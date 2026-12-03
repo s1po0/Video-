@@ -37,3 +37,21 @@ def test_release_does_not_use_a_public_signing_key():
     assert "autosub\"" not in source
     assert "../keystore/keystore.p12" not in source
     assert not (ROOT.parents[2] / "keystore/keystore.p12").exists()
+
+
+def test_android_is_standalone_and_cpu_engine_is_pinned():
+    main = (ROOT / "java/com/example/autosubtitle/MainActivity.java").read_text()
+    assert "/api/process" not in main
+    assert "serverUrl" not in main
+    model = (ROOT / "java/com/example/autosubtitle/ModelFiles.java").read_text()
+    assert "huggingface.co/ggerganov/whisper.cpp" in model
+    assert "465707469ff3a37a2b9b8d8f89f2f99de7299dac" in model
+    manifest = (ROOT / "AndroidManifest.xml").read_text()
+    assert 'android:usesCleartextTraffic="false"' in manifest
+    assert 'android:foregroundServiceType="dataSync"' in manifest
+    cmake = (ROOT / "cpp/CMakeLists.txt").read_text()
+    assert "URL_HASH SHA256=" in cmake
+    assert "2eeeba56e9edd762b4b38467bab96c2517163158" in cmake
+    native = (ROOT / "cpp/whisper_jni.cpp").read_text()
+    assert "params.translate = false" in native
+    assert "params.use_gpu = false" in native

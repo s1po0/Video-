@@ -5,79 +5,49 @@
     <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
         android:orientation="vertical" android:padding="20dp">
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/app_name" android:textColor="@color/text" android:textSize="24sp"
-            android:textStyle="bold" android:layout_marginBottom="8dp" />
+            android:text="@string/app_name" android:textColor="@color/text" android:textSize="26sp" android:textStyle="bold" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/app_description" android:textColor="@color/muted"
-            android:textSize="14sp" android:layout_marginBottom="16dp" />
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/server_url_label" android:textColor="@color/text" />
-        <EditText android:id="@+id/serverUrl" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:inputType="textUri"
-            android:hint="@string/server_url_hint" android:singleLine="true"
-            android:autofillHints="" android:textDirection="ltr"
-            android:textColor="@color/text" android:textColorHint="@color/muted" />
-        <Button android:id="@+id/checkServer" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:text="@string/check_server" />
-        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/server_notice" android:textColor="@color/muted"
-            android:textSize="12sp" android:layout_marginBottom="16dp" />
-        <Button android:id="@+id/pickFile" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:text="@string/pick_file" />
-        <TextView android:id="@+id/fileName" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:text="@string/no_file"
-            android:textColor="@color/muted" android:layout_marginBottom="16dp" />
+            android:text="@string/app_description" android:textColor="@color/muted" android:paddingTop="8dp" android:paddingBottom="16dp" />
         <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
             android:orientation="vertical" android:background="@color/panel" android:padding="16dp">
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/language" android:textColor="@color/muted" />
-            <Spinner android:id="@+id/language" android:layout_width="match_parent"
-                android:layout_height="48dp" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/language_notice" android:textColor="@color/muted"
-                android:textSize="12sp" android:layout_marginBottom="12dp" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/model" android:textColor="@color/muted" />
-            <Spinner android:id="@+id/model" android:layout_width="match_parent"
-                android:layout_height="48dp" />
+                android:text="@string/model" android:textColor="@color/text" android:textStyle="bold" />
+            <Spinner android:id="@+id/model" android:layout_width="match_parent" android:layout_height="48dp" />
+            <TextView android:id="@+id/modelStatus" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/model_missing" android:textColor="@color/muted" />
+            <Button android:id="@+id/prepareModel" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/prepare_model" />
+            <Button android:id="@+id/importModel" android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="@string/import_model" />
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
                 android:text="@string/model_notice" android:textColor="@color/muted" android:textSize="12sp" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/format" android:textColor="@color/muted" android:layout_marginTop="12dp" />
-            <Spinner android:id="@+id/format" android:layout_width="match_parent"
-                android:layout_height="48dp" />
-            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-                android:text="@string/chunk_size" android:textColor="@color/muted" android:layout_marginTop="12dp" />
-            <EditText android:id="@+id/chunk" android:layout_width="match_parent"
-                android:layout_height="48dp" android:inputType="number" android:text="600"
-                android:textColor="@color/text" />
-            <CheckBox android:id="@+id/burn" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:text="@string/burn" android:textColor="@color/text" />
-            <CheckBox android:id="@+id/mux" android:layout_width="match_parent"
-                android:layout_height="wrap_content" android:text="@string/mux" android:textColor="@color/text" />
         </LinearLayout>
-        <Button android:id="@+id/generate" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:text="@string/generate"
-            android:backgroundTint="@color/red_btn" android:textColor="#ffffff" android:layout_marginTop="16dp" />
-        <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
-            android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100"
-            android:progressTint="@color/red" />
-        <TextView android:id="@+id/status" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:textColor="@color/text" android:accessibilityLiveRegion="polite"
-            android:paddingTop="8dp" android:paddingBottom="8dp" android:textIsSelectable="true" />
-        <Button android:id="@+id/retry" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:text="@string/retry_job" android:visibility="gone" />
-        <Button android:id="@+id/playVideo" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:text="@string/play_video" android:visibility="gone" />
-        <LinearLayout android:id="@+id/downloads" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:orientation="vertical" />
+        <Button android:id="@+id/pickFile" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/pick_file" android:layout_marginTop="16dp" />
+        <TextView android:id="@+id/fileName" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/no_file" android:textColor="@color/muted" android:paddingBottom="16dp" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
-            android:text="@string/cues_title" android:textColor="@color/text" android:textStyle="bold"
-            android:layout_marginTop="16dp" android:layout_marginBottom="8dp" />
-        <TextView android:id="@+id/noCues" android:layout_width="match_parent"
-            android:layout_height="wrap_content" android:text="@string/no_cues" android:textColor="@color/muted" />
-        <androidx.recyclerview.widget.RecyclerView android:id="@+id/cueList"
-            android:layout_width="match_parent" android:layout_height="320dp"
-            android:background="@color/panel" />
+            android:text="@string/language" android:textColor="@color/text" />
+        <Spinner android:id="@+id/language" android:layout_width="match_parent" android:layout_height="48dp" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/language_notice" android:textColor="@color/muted" android:textSize="12sp" />
+        <Button android:id="@+id/generate" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/generate" android:backgroundTint="@color/red_btn" android:textColor="#ffffff" android:layout_marginTop="16dp" />
+        <ProgressBar android:id="@+id/progress" style="?android:attr/progressBarStyleHorizontal"
+            android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="@color/red" />
+        <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/ready_to_start" android:textColor="@color/text" android:accessibilityLiveRegion="polite"
+            android:paddingTop="8dp" android:paddingBottom="8dp" android:textIsSelectable="true" />
+        <Button android:id="@+id/cancelJob" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/cancel" android:visibility="gone" />
+        <Button android:id="@+id/playVideo" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/play_video" android:visibility="gone" />
+        <LinearLayout android:id="@+id/downloads" android:layout_width="match_parent" android:layout_height="wrap_content" android:orientation="vertical" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/cues_title" android:textColor="@color/text" android:textStyle="bold" android:layout_marginTop="16dp" />
+        <TextView android:id="@+id/noCues" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/no_cues" android:textColor="@color/muted" />
+        <androidx.recyclerview.widget.RecyclerView android:id="@+id/cueList" android:layout_width="match_parent"
+            android:layout_height="320dp" android:background="@color/panel" />
     </LinearLayout>
 </ScrollView>

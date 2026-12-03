@@ -1,117 +1,83 @@
 # Auto Subtitle · ژێرنووسی خۆکار
 
-ئەپی **ئەندرۆید** بۆ گۆڕینی قسەکانی ڤیدیۆ/دەنگ بۆ ژێرنووس بە **هەمان زمانی قسەکان**، بێ وەرگێڕان. ڕووکارەکە بە کوردیی سۆرانییە.
+**ئەپی ئەندرۆید، بێ پێویستی بە سێرڤەر.** قسەکانی ڤیدیۆ/دەنگ دەکاتە ژێرنووس بە
+هەمان زمان، بێ وەرگێڕان و بێ بارکردنی ڤیدیۆ.
 
-**گرنگ:** ڕووکاری کوردی بە واتای دەنگ‌ناسینی کوردی نییە. مۆدێلە ئاساییەکانی Whisper کۆدەکانی `ckb` / `kmr` / `ku` پشتگیری ناکەن. خۆکار (Auto) ئەمە چارەسەر ناکات؛ ئەم وەشانە بەڵێنی ژێرنووسی سۆرانی نادات. بۆ ئەوە پێویستە مۆدێلێکی تایبەتی تێکەڵ و تاقی بکرێتەوە.
+## لە مۆبایل چۆن کار دەکات؟
 
-## Architecture
+1. یەکەم جار مۆدێلی **Base (142 MiB)** یان **Tiny (75 MiB)** دابگرە؛ ڕەزامەندیی
+   بەکارهێنانی داتا و پشکنینی دروستی مۆدێل هەیە. دەتوانیت فایلی مۆدێلی فەرمی هێنیت.
+2. ڤیدیۆ یان دەنگ هەڵبژێرە و زمانی قسەکان دیاری بکە یان خۆکار بەکاربهێنە.
+3. ژێرنووس لە ناو مۆبایلەکە خۆیدا دروست دەبێت. دوای داگرتنی مۆدێل، ئینتەرنێت ناوێت.
+4. لەگەڵ ڤیدیۆ ببینە و **SRT / VTT / JSON** لە شوێنی هەڵبژێردراو پاشەکەوت بکە.
+
+**پێداویستی:** Android 8+، مۆبایلی 64-bit، بیرگە و شوێنی بەتاڵی گونجاو. بۆ فیلمی
+درێژ ڕەنگە کات و باتریی زۆر پێویست بێت؛ کارکردنی CPU لە هەموو مۆبایلێک خێرا نییە.
+کار لە پاشبنەما بە ئاگادارکردنەوە و دوگمەی وەستاندن بەردەوام دەبێت.
+
+**گرنگ:** ڕووکار بە سۆرانییە، بەڵام مۆدێلە ئاساییەکانی Whisper دەنگی سۆرانی و
+کورمانجی پشتگیری ناکەن. خۆکار ئەمە چارەسەر ناکات. بۆ ئینگلیزی، عەرەبی، فارسی، تورکی
+و زمانە پشتگیریکراوەکانە. ئەنجامەکان پێداچوونەوەیان پێویستە.
+
+## Standalone Android architecture
 
 ```text
-Android: choose file → upload to your server → job progress
-Server: ffmpeg → Whisper task=transcribe → timed captions → SRT / VTT / JSON
-Android: preview + CC + tap-to-seek → save using the system file picker
+One-time HTTPS model download/import → pinned checksum verification → private model file
+Local document → Android audio decoder → streaming 16kHz mono windows
+→ whisper.cpp CPU inference (translate=false) → timed SRT/VTT/JSON → local playback/export
 ```
 
-This version is **not an offline/on-device recognizer**. The Android app needs a reachable server with Python, ffmpeg and a speech model. No API key or paid transcription account is required for these local Whisper engines. Recognition speed and accuracy depend on the server, model, language and recording. Captions require review; a YouTube-like workflow is not a guarantee of YouTube's accuracy.
-
-### Features and repairs
-
-- Streams Android document content with its real filename/extension; no `.bin` upload rejection or full-video copy on the UI thread.
-- Connection/readiness check before upload, long-upload timeouts, actionable server errors.
-- Explicit same-language transcription, automatic language detection or manual selection.
-- Word timestamps enabled by default; long recordings processed in configurable chunks (default 600 seconds).
-- Actual word boundaries used where available. Segment-only fallback uses approximate timing when splitting a long segment.
-- Caption formatting: up to two 42-character lines; long holds split without losing the end of the timeline.
-- Missing engine, unsupported language, silent audio, model failures and real captions are distinct states. **Never silently substitutes demo text for real speech.**
-- Recycled caption lists for long films; results read from private files instead of oversized Android intent extras.
-- Play/pause/seek, CC toggle, tap a caption to open at that time, lifecycle-safe caption updates.
-- Save SRT/VTT/JSON or exported video to a user-selected folder using Android's document picker, not inaccessible private app storage.
-- Reopen the app to resume checking an accepted job or reload the latest saved caption result.
-- Optional burned MP4 or subtitle-track MKV (server-side ffmpeg).
-- Limited queue (one recognition job running, up to three accepted total), validated options and JSON errors.
-
-## 1. Start your server
-
-Python 3.10+ recommended (tested with 3.11). Install ffmpeg separately:
+No server URL/account/API key is needed. Only model download uses HTTP; media stays on
+the device. Native source is pinned and compiled from whisper.cpp v1.8.3. No model weights
+are bundled in the APK. See [mobile/README.md](mobile/README.md) for requirements,
+privacy, runtime limitations, signing and build instructions.
 
 ```bash
-# Ubuntu / Debian
-sudo apt install ffmpeg python3-venv
+# JDK 17 + Android SDK 34 + NDK 27.2 + CMake 3.22.1
+cd mobile
+./gradlew assembleDebug lintDebug testDebugUnitTest
+```
 
+The **Android APK** GitHub Actions workflow produces an installable debug APK and a
+separate unsigned release, runs Java unit tests, and includes a real-model offline
+Android emulator test. Check the actual run outcome before treating it as verified.
+The old 2.x client/server APK is **not** this standalone version.
+
+## Optional Python engine/web companion
+
+The repository also retains a separate Python CLI/Flask implementation for desktop or
+server use. It is **not required or called by the standalone Android app**.
+
+```bash
 python3 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements.txt
-python app.py
-```
-
-The server listens on `0.0.0.0:5000`. In the phone, enter your computer's LAN address, for example `http://192.168.1.20:5000` — **not** `localhost` or `0.0.0.0`. Phone and computer must be on the same network, and the firewall must permit port 5000.
-
-The first use of each Whisper model downloads model weights (normally from Hugging Face). The server needs network access for that download, sufficient disk/RAM and the engine's dependencies. After weights are cached, that engine can run locally. Readiness checks confirm installed packages/ffmpeg, **not** that model weights are already downloaded or that a GPU works.
-
-- `tiny` / `base`: faster, lower resource use; start with `base`.
-- `small` / `medium`: generally more accurate, slower and more memory-hungry.
-- `large` / `turbo`: need substantially more resources; test on your hardware.
-
-The default engine is faster-whisper. Alternatively install `openai-whisper` (and its PyTorch dependencies); the server can auto-select it when faster-whisper is absent.
-
-## 2. Build/install the Android app
-
-See [mobile/README.md](mobile/README.md) for Android Studio, Gradle and signing details.
-
-```bash
-# JDK 17 and Android SDK 34 required
-cd mobile
-./gradlew assembleDebug
-# Installable test APK:
-# app/build/outputs/apk/debug/app-debug.apk
-```
-
-The **Android APK** workflow builds an installable debug APK and an unsigned release on pushes affecting the mobile project and on manual dispatch. Once the branch is pushed and a run succeeds, download `autosubtitle-debug-apk` from that run's artifacts. A configured workflow is not evidence that the APK has already built successfully.
-
-### لە مۆبایل
-
-1. ناونیشانی سێرڤەر بنووسە و «پشکنینی پەیوەندی» بکە.
-2. ڤیدیۆ یان دەنگ هەڵبژێرە.
-3. زمانی قسەکان هەڵبژێرە یان خۆکار بەکاربهێنە.
-4. «دروستکردنی ژێرنووس» بکە؛ لە کاتی ناردنی فایل ئەپەکە کراوە بهێڵەوە.
-5. دوای تەواوبوون، ژێرنووس ببینە و بە SRT/VTT پاشەکەوتی بکە.
-
-The phone must remain connected for uploads/downloads and server playback. After the server accepts the upload, processing continues on the server if the app is backgrounded. Reopening resumes status checks. If upload is interrupted before a job ID is received, select/generate again; uploads are not resumable.
-
-## Web/CLI (also available)
-
-Open the server URL in a browser to use the companion web interface.
-
-```bash
+# Install ffmpeg separately (e.g. sudo apt install ffmpeg).
 python auto_subtitle.py film.mp4 --language en --model base
-python auto_subtitle.py film.mp4 --language ar --model small --format both
-python auto_subtitle.py film.mp4 --burn
-python auto_subtitle.py film.mp4 --mux
-python auto_subtitle.py film.mp4 --chunk-seconds 600
-# Explicit synthetic sample — NOT a transcription:
-python auto_subtitle.py --demo --duration 20
+python auto_subtitle.py film.mp4 --language ar --format both
+python auto_subtitle.py film.mp4 --burn   # MP4 hard captions
+python auto_subtitle.py film.mp4 --mux    # MKV subtitle track
+python app.py                            # optional web/API, port 5000
 ```
 
-Outputs go to `outputs/`. `--no-word-timestamps` disables word timing for CLI use. `--chunk-seconds 0` disables chunking. Burn always exports MP4/H.264/AAC; mux exports MKV with a selectable subtitle track. Browser/Android codec support varies: MP4 with H.264/AAC is the safest preview source. MP3/WAV/other audio can generate subtitle files but cannot use burn/mux.
+Python engines download their own model weights on first use. `--demo` is explicitly
+synthetic sample text; real recognition never silently falls back to it. The Flask
+companion is single-process with an in-memory bounded job queue, no user authentication,
+a 2 GB upload limit and no automatic file retention cleanup. Do not expose it publicly
+without authentication, TLS, persistent jobs, quotas and retention limits. Files remain
+in `uploads/`/`outputs/` until the operator removes them; a restart loses job routes/state.
 
-To use captions on YouTube: YouTube Studio → Subtitles → choose language → Upload file → SRT/VTT.
-
-## Tests and verification
+## Verification
 
 ```bash
 pip install -r requirements-dev.txt
 python -m pytest -q
+# Includes real ffmpeg integration when ffmpeg is installed, otherwise skips it.
 ```
 
-Tests cover validation, no-demo-fallback, same-language engine calls (mocked), timed words, overlap cleanup, line limits, chunk offsets, all export formats, queue/error states, Android resource references/Java syntax, media byte ranges and real ffmpeg extraction/burn/mux when ffmpeg is installed.
-
-**Recognition accuracy and the installable APK still require a real model and Android device/emulator.** See [TESTING.md](TESTING.md) for the device checklist. Unit tests using fake engine outputs do not establish speech recognition quality.
-
-## Privacy, security and deployment limitations
-
-- Videos are uploaded to the configured server. Use only a server you trust; prefer HTTPS. Plain HTTP is permitted for local LAN development and is not encrypted.
-- This server has **no authentication/user isolation**, is single-process and uses in-memory job state. Do not expose it publicly as-is. Public hosting requires authentication/authorization, TLS, quotas, a persistent job queue and a retention policy.
-- Server restart loses job status/routes, even though files remain on disk. The latest caption text remains in the Android app, but media playback/downloads depend on the original server job remaining available.
-- Upload limit is 2 GB per request. Uploads/outputs are retained under `uploads/` and `outputs/` until the operator deletes them. Stop the server before removing old files; monitor disk space. There is no automatic retention cleanup in this version.
-- Android persists selected document access, active job details and caption-result JSON in private app storage. Completed result files remain until app data is cleared. Cloud backup is disabled. Exported files remain in the folder selected by the user.
-- The previously committed development signing key is public/compromised. It has been removed from this tree and is no longer used by builds, but remains in Git history. **Never use it for release signing.** Use a new private owner key; changing signing keys can require uninstalling the old app (which deletes its private data).
+Python tests use mocked recognition engines; they do not establish speech accuracy.
+Android Java tests cover bounded resampling, timeline overlaps, formatting and Unicode.
+The instrumentation test uses an actual Tiny model, Android decoding and JNI, asserts
+known JFK speech, exports files and checks cancellation with emulator networking off.
+See [VERIFICATION.md](VERIFICATION.md) for results of runs actually completed and
+[TESTING.md](TESTING.md) for device acceptance requirements.

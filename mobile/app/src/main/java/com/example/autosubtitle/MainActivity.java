@@ -1,425 +1,230 @@
 package com.example.autosubtitle;
 
+import android.Manifest;
 import android.app.Activity;
-import android.content.Intent;
-import android.content.SharedPreferences;
-import android.content.res.AssetFileDescriptor;
+import android.content.*;
+import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.net.Uri;
-import android.os.Bundle;
-import android.os.Handler;
-import android.os.Looper;
+import android.os.*;
 import android.provider.OpenableColumns;
 import android.view.View;
-import android.webkit.MimeTypeMap;
-import android.widget.ArrayAdapter;
-import android.widget.Button;
-import android.widget.CheckBox;
-import android.widget.EditText;
-import android.widget.LinearLayout;
-import android.widget.ProgressBar;
-import android.widget.Spinner;
-import android.widget.TextView;
-import android.widget.Toast;
+import android.widget.*;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.app.ActivityCompat;
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 import org.json.JSONObject;
-import java.io.File;
-import java.io.FileInputStream;
-import java.io.FileOutputStream;
-import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
-import java.util.Iterator;
-import java.util.Locale;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.TimeUnit;
-import okhttp3.HttpUrl;
-import okhttp3.MediaType;
-import okhttp3.MultipartBody;
-import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.RequestBody;
-import okhttp3.Response;
-import okio.BufferedSink;
+import java.io.*;
+import java.util.concurrent.*;
 
-/** Native Android client. Recognition is on your configured server, not on-device. */
+/** Standalone Android app: one model download, all media processing on the phone. */
 public class MainActivity extends AppCompatActivity {
-    private static final int PICK_FILE = 1, SAVE_FILE = 2;
-    private static final String[] LANGUAGES = {"خۆکار / Auto-detect", "English", "العربية", "فارسی",
-            "Türkçe", "Deutsch", "Français", "Español", "Italiano", "Português"};
-    private static final String[] CODES = {"auto", "en", "ar", "fa", "tr", "de", "fr", "es", "it", "pt"};
-    private static final String[] MODELS = {"tiny", "base", "small", "medium", "large", "turbo"};
-    private static final String[] FORMATS = {"SRT + VTT + JSON", "SRT", "VTT", "JSON"};
-    private static final String[] FORMAT_CODES = {"both", "srt", "vtt", "json"};
-    private final OkHttpClient http = new OkHttpClient.Builder()
-            .connectTimeout(20, TimeUnit.SECONDS).readTimeout(90, TimeUnit.SECONDS)
-            .writeTimeout(10, TimeUnit.MINUTES).build();
+    private static final int PICK = 1, IMPORT_MODEL = 2, SAVE = 3;
+    private static final String[] LANGUAGE_NAMES = {"خۆکار / Auto", "English", "العربية", "فارسی", "Türkçe", "Deutsch", "Français", "Español", "Italiano", "Português", "Русский", "中文", "日本語", "한국어"};
+    private static final String[] LANGUAGE_CODES = {"auto", "en", "ar", "fa", "tr", "de", "fr", "es", "it", "pt", "ru", "zh", "ja", "ko"};
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private final Handler ui = new Handler(Looper.getMainLooper());
-    private final Runnable poll = this::pollJob;
     private SharedPreferences prefs;
-    private EditText serverView;
-    private TextView statusView, fileView, noCues;
+    private ModelFiles models;
+    private Spinner model, language;
+    private TextView status, filename, modelStatus, noCues;
+    private Button generate, prepare, importModel, pick, cancel, play;
     private ProgressBar progress;
-    private Button generate, play, retry, check;
-    private LinearLayout downloads;
+    private LinearLayout exports;
     private CaptionAdapter captions;
-    private Uri pickedUri;
-    private String pickedName, activeJob, jobServer, resultFile;
-    private String pendingDownload;
-    private boolean foreground, busy, polling, destroyed;
-
+    private Uri picked;
+    private String pickedName, resultId, loadedId;
+    private long shownVersion = -1;
+    private boolean foreground, destroyed;
+    private final Runnable refresh = new Runnable() {
+        @Override public void run() {
+            if (!foreground) return;
+            renderState();
+            ui.postDelayed(this, 500);
+        }
+    };
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.activity_main);
-        prefs = getSharedPreferences("autosub_prefs", MODE_PRIVATE);
-        serverView = findViewById(R.id.serverUrl);
-        statusView = findViewById(R.id.status);
-        fileView = findViewById(R.id.fileName);
-        noCues = findViewById(R.id.noCues);
-        progress = findViewById(R.id.progress);
-        generate = findViewById(R.id.generate);
-        play = findViewById(R.id.playVideo);
-        retry = findViewById(R.id.retry);
-        check = findViewById(R.id.checkServer);
-        downloads = findViewById(R.id.downloads);
-        serverView.setText(prefs.getString("server_url", ""));
-        setupSpinner(R.id.language, LANGUAGES, 0);
-        setupSpinner(R.id.model, MODELS, 1);
-        setupSpinner(R.id.format, FORMATS, 0);
+        prefs = getSharedPreferences("local_captions", MODE_PRIVATE);
+        models = new ModelFiles(this);
+        LocalJobs.initialize(this);
+        status = findViewById(R.id.status); filename = findViewById(R.id.fileName);
+        modelStatus = findViewById(R.id.modelStatus); noCues = findViewById(R.id.noCues);
+        generate = findViewById(R.id.generate); prepare = findViewById(R.id.prepareModel);
+        importModel = findViewById(R.id.importModel); pick = findViewById(R.id.pickFile);
+        cancel = findViewById(R.id.cancelJob); play = findViewById(R.id.playVideo);
+        progress = findViewById(R.id.progress); exports = findViewById(R.id.downloads);
+        model = findViewById(R.id.model); language = findViewById(R.id.language);
+        model.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
+                new String[]{"Base · 142 MiB · وردتر", "Tiny · 75 MiB · خێراتر"}));
+        model.setSelection(prefs.getInt("model", 0));
+        language.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, LANGUAGE_NAMES));
+        language.setSelection(prefs.getInt("language", 0));
+        model.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(AdapterView<?> p, View v, int i, long id) { updateModel(); }
+            @Override public void onNothingSelected(AdapterView<?> p) { }
+        });
         captions = new CaptionAdapter(this::openPlayer);
         RecyclerView list = findViewById(R.id.cueList);
-        list.setLayoutManager(new LinearLayoutManager(this));
-        list.setAdapter(captions);
-        findViewById(R.id.pickFile).setOnClickListener(v -> pickFile());
-        generate.setOnClickListener(v -> startJob());
-        check.setOnClickListener(v -> checkServer());
-        retry.setOnClickListener(v -> { retry.setVisibility(View.GONE); setBusy(true); pollJob(); });
+        list.setLayoutManager(new LinearLayoutManager(this)); list.setAdapter(captions);
+        pick.setOnClickListener(v -> choose("*/*", PICK));
+        importModel.setOnClickListener(v -> choose("application/octet-stream", IMPORT_MODEL));
+        prepare.setOnClickListener(v -> confirm(LocalCaptionService.PREPARE, null));
+        generate.setOnClickListener(v -> {
+            if (picked == null) { error(getString(R.string.no_file)); return; }
+            confirm(LocalCaptionService.GENERATE, picked);
+        });
+        cancel.setOnClickListener(v -> {
+            startService(new Intent(this, LocalCaptionService.class).setAction(LocalCaptionService.CANCEL));
+            cancel.setEnabled(false);
+            status.setText(R.string.cancelling);
+        });
         play.setOnClickListener(v -> openPlayer(0));
-        activeJob = prefs.getString("active_job", null);
-        jobServer = prefs.getString("job_server", null);
-        pendingDownload = prefs.getString("pending_download", null);
-        resultFile = prefs.getString("result_file", null);
-        String selected = prefs.getString("picked_uri", null);
-        if (selected != null) {
-            pickedUri = Uri.parse(selected);
-            pickedName = prefs.getString("picked_name", "video.mp4");
-            fileView.setText(pickedName);
+        String uri = prefs.getString("media", null);
+        if (uri != null) {
+            picked = Uri.parse(uri); pickedName = prefs.getString("name", "video"); filename.setText(pickedName);
         }
-        if (activeJob != null) setBusy(true);
-        else if (resultFile != null) loadResult();
+        resultId = prefs.getString("last_result", null);
+        if (resultId != null) loadResult(resultId);
+        updateModel(); renderState();
     }
-
-    private void setupSpinner(int id, String[] items, int selected) {
-        Spinner spinner = findViewById(id);
-        spinner.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, items));
-        spinner.setSelection(selected);
+    private String selectedModel() { return ModelFiles.IDS[model.getSelectedItemPosition()]; }
+    private void updateModel() {
+        modelStatus.setText(models.ready(selectedModel()) ? R.string.model_ready : R.string.model_missing);
     }
-    private String serverUrl() {
-        String raw = serverView.getText().toString().trim();
-        if (raw.isEmpty()) throw new IllegalArgumentException(getString(R.string.server_url_hint));
-        if (!raw.contains("://")) raw = "http://" + raw;
-        HttpUrl parsed = HttpUrl.parse(raw);
-        if (parsed == null || !parsed.encodedUsername().isEmpty() || !parsed.encodedPassword().isEmpty()
-                || parsed.query() != null || parsed.fragment() != null)
-            throw new IllegalArgumentException("Enter a valid HTTP/HTTPS server URL without credentials or query.");
-        String url = parsed.toString();
-        while (url.endsWith("/")) url = url.substring(0, url.length() - 1);
-        prefs.edit().putString("server_url", url).apply();
-        return url;
+    private void choose(String mime, int request) {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime)
+                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
+        if (request == PICK) intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*", "audio/*"});
+        startActivityForResult(intent, request);
     }
-    private JSONObject getJson(String url) throws Exception {
-        try (Response response = http.newCall(new Request.Builder().url(url).build()).execute()) {
-            return jsonResponse(response);
+    private void confirm(String action, Uri uri) {
+        if (LocalJobs.get().active()) return;
+        if (!models.ready(selectedModel())) {
+            String size = selectedModel().equals("base") ? "142 MiB" : "75 MiB";
+            new AlertDialog.Builder(this).setTitle(R.string.download_title)
+                    .setMessage(getString(R.string.download_consent, size))
+                    .setPositiveButton(R.string.download_start, (d, w) -> start(action, uri))
+                    .setNegativeButton(R.string.cancel, null).show();
+        } else start(action, uri);
+    }
+    private void start(String action, Uri uri) {
+        if (LocalJobs.get().active()) return;
+        prefs.edit().putInt("model", model.getSelectedItemPosition()).putInt("language", language.getSelectedItemPosition()).apply();
+        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                && !prefs.getBoolean("notification_asked", false)) {
+            prefs.edit().putBoolean("notification_asked", true).apply();
+            ActivityCompat.requestPermissions(this, new String[]{Manifest.permission.POST_NOTIFICATIONS}, 4);
         }
+        Intent intent = new Intent(this, LocalCaptionService.class).setAction(action)
+                .putExtra("model", selectedModel()).putExtra("language", LANGUAGE_CODES[language.getSelectedItemPosition()])
+                .putExtra("name", pickedName).setData(uri);
+        try {
+            ContextCompat.startForegroundService(this, intent);
+            status.setText(R.string.preparing);
+            generate.setEnabled(false); prepare.setEnabled(false);
+        } catch (RuntimeException e) { error(e.getMessage()); }
     }
-    private JSONObject jsonResponse(Response response) throws Exception {
-        String text = response.body() == null ? "" : response.body().string();
-        JSONObject json;
-        try { json = new JSONObject(text); }
-        catch (Exception ex) { throw new IOException("HTTP " + response.code() + ": server did not return JSON."); }
-        if (!response.isSuccessful()) throw new IOException(json.optString("error", "HTTP " + response.code()));
-        return json;
-    }
-    private void checkServer() {
-        if (busy) return;
-        final String url;
-        try { url = serverUrl(); } catch (Exception e) { showError(e.getMessage()); return; }
-        setBusy(true);
-        statusView.setText(R.string.checking_server);
-        io.execute(() -> {
-            try {
-                JSONObject health = getJson(url + "/api/health");
-                ui.post(() -> {
-                    setBusy(false);
-                    statusView.setText(health.optBoolean("ready")
-                            ? getString(R.string.server_ready) + " · " + health.optString("engine")
-                            : getString(R.string.server_not_ready));
-                });
-            } catch (Exception e) { showError(e.getMessage()); }
-        });
-    }
-    private void pickFile() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("*/*");
-        intent.putExtra(Intent.EXTRA_MIME_TYPES, new String[]{"video/*", "audio/*"});
-        intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
-        startActivityForResult(intent, PICK_FILE);
-    }
-    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
-        super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode != Activity.RESULT_OK || data == null || data.getData() == null) return;
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (result != Activity.RESULT_OK || data == null || data.getData() == null) return;
         Uri uri = data.getData();
-        if (requestCode == SAVE_FILE) { saveDownload(uri); return; }
-        if (requestCode != PICK_FILE) return;
-        pickedUri = uri;
+        if (request == SAVE) { export(uri); return; }
         if ((data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
-            try {
-                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            } catch (SecurityException ignored) {
-                // Some document providers grant access only for this session.
-            }
+            try { getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+            catch (SecurityException ignored) { }
         }
-        String name = null;
+        if (request == IMPORT_MODEL) { start(LocalCaptionService.IMPORT, uri); return; }
+        if (request != PICK) return;
+        picked = uri; pickedName = "video";
         try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
-            if (c != null && c.moveToFirst()) name = c.getString(0);
+            if (c != null && c.moveToFirst() && !c.isNull(0)) pickedName = c.getString(0);
         } catch (Exception ignored) { }
-        if (name == null || name.trim().isEmpty()) name = "media";
-        name = name.replace('\\', '_').replace('/', '_').replace('\r', '_').replace('\n', '_');
-        // Document URIs aren't filenames. Preserve DISPLAY_NAME, or infer the extension from MIME.
-        if (!name.contains(".")) {
-            String extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(getContentResolver().getType(uri));
-            if (extension != null) name += "." + extension;
+        filename.setText(pickedName);
+        prefs.edit().putString("media", uri.toString()).putString("name", pickedName).apply();
+    }
+    private void renderState() {
+        LocalJobs.State state = LocalJobs.get();
+        if (state.version == shownVersion) return;
+        shownVersion = state.version;
+        boolean busy = state.active();
+        generate.setEnabled(!busy); prepare.setEnabled(!busy); importModel.setEnabled(!busy);
+        pick.setEnabled(!busy); model.setEnabled(!busy); language.setEnabled(!busy);
+        cancel.setVisibility(busy ? View.VISIBLE : View.GONE); cancel.setEnabled(busy);
+        progress.setIndeterminate(busy && state.percent < 0);
+        progress.setProgress(Math.max(0, state.percent));
+        int label;
+        switch (state.stage) {
+            case "preparing": label = R.string.preparing; break;
+            case "downloading": label = R.string.downloading; break;
+            case "verifying": label = R.string.verifying; break;
+            case "loading": label = R.string.loading_model; break;
+            case "decoding": label = R.string.decoding; break;
+            case "transcribing": label = R.string.working_local; break;
+            case "saving": label = R.string.saving; break;
+            case "done": label = R.string.done; break;
+            case "cancelled": label = R.string.cancelled; break;
+            case "error": label = R.string.error_prefix; break;
+            default: label = R.string.ready_to_start;
         }
-        pickedName = name;
-        fileView.setText(name);
-        prefs.edit().putString("picked_uri", uri.toString()).putString("picked_name", name).apply();
+        String suffix = busy && state.percent >= 0 ? " · " + state.percent + "%" : "";
+        status.setText(getString(label) + suffix + (state.detail.isEmpty() ? "" : "\n" + state.detail));
+        updateModel();
+        if (state.result != null && !state.result.equals(loadedId)) loadResult(state.result);
     }
-    private void startJob() {
-        if (busy) return;
-        if (pickedUri == null) { showError(getString(R.string.no_file)); return; }
-        final String url;
-        final double chunk;
-        try {
-            url = serverUrl();
-            chunk = Double.parseDouble(((EditText) findViewById(R.id.chunk)).getText().toString());
-            if (Double.isNaN(chunk) || Double.isInfinite(chunk) || !(chunk == 0 || chunk >= 10 && chunk <= 3600))
-                throw new IllegalArgumentException("Chunk size: 0 or 10–3600 seconds.");
-        } catch (Exception e) { showError(e.getMessage()); return; }
-        final Uri uri = pickedUri;
-        final String name = pickedName;
-        final String language = CODES[((Spinner) findViewById(R.id.language)).getSelectedItemPosition()];
-        final String model = MODELS[((Spinner) findViewById(R.id.model)).getSelectedItemPosition()];
-        final String format = FORMAT_CODES[((Spinner) findViewById(R.id.format)).getSelectedItemPosition()];
-        final boolean burn = ((CheckBox) findViewById(R.id.burn)).isChecked();
-        final boolean mux = ((CheckBox) findViewById(R.id.mux)).isChecked();
-        activeJob = null;
-        resultFile = null;
-        prefs.edit().remove("active_job").remove("result_file").apply();
-        captions.clear();
-        noCues.setVisibility(View.VISIBLE);
-        downloads.removeAllViews();
-        play.setVisibility(View.GONE);
-        retry.setVisibility(View.GONE);
-        setBusy(true);
-        progress.setProgress(0);
-        statusView.setText(R.string.checking_server);
+    private void loadResult(String id) {
+        loadedId = id;
         io.execute(() -> {
             try {
-                JSONObject health = getJson(url + "/api/health");
-                if (!health.optBoolean("ready")) throw new IOException(getString(R.string.server_not_ready));
-                ui.post(() -> statusView.setText(R.string.uploading));
-                MultipartBody body = new MultipartBody.Builder().setType(MultipartBody.FORM)
-                        .addFormDataPart("language", language).addFormDataPart("model", model)
-                        .addFormDataPart("format", format).addFormDataPart("chunk_seconds", String.valueOf(chunk))
-                        .addFormDataPart("burn", String.valueOf(burn)).addFormDataPart("mux", String.valueOf(mux))
-                        .addFormDataPart("video", name, mediaBody(uri)).build();
-                // No automatic retry: creating a job twice wastes server resources.
-                try (Response response = http.newCall(new Request.Builder().url(url + "/api/process").post(body).build()).execute()) {
-                    String id = jsonResponse(response).getString("job_id");
-                    prefs.edit().putString("active_job", id).putString("job_server", url).apply();
-                    ui.post(() -> {
-                        activeJob = id;
-                        jobServer = url;
-                        statusView.setText(R.string.generating);
-                        progress.setProgress(0);
-                        if (foreground) pollJob();
-                    });
-                }
-            } catch (Exception e) { showError(e.getMessage()); }
-        });
-    }
-    private RequestBody mediaBody(Uri uri) {
-        return new RequestBody() {
-            @Override public MediaType contentType() { return MediaType.parse("application/octet-stream"); }
-            @Override public long contentLength() {
-                try (AssetFileDescriptor fd = getContentResolver().openAssetFileDescriptor(uri, "r")) {
-                    return fd == null ? -1 : fd.getLength();
-                } catch (Exception e) { return -1; }
-            }
-            @Override public boolean isOneShot() { return true; }
-            @Override public void writeTo(BufferedSink sink) throws IOException {
-                try (InputStream input = getContentResolver().openInputStream(uri)) {
-                    if (input == null) throw new IOException("Cannot read selected file. Select it again.");
-                    byte[] buffer = new byte[65536];
-                    int n;
-                    while ((n = input.read(buffer)) != -1) sink.write(buffer, 0, n);
-                }
-            }
-        };
-    }
-    private void pollJob() {
-        if (destroyed || !foreground || polling || activeJob == null) return;
-        polling = true;
-        final String id = activeJob, url = jobServer;
-        io.execute(() -> {
-            try {
-                JSONObject job = getJson(url + "/api/job/" + id);
-                String status = job.getString("status");
-                if ("done".equals(status)) {
-                    File file = new File(getFilesDir(), id + ".json");
-                    try (OutputStream out = new FileOutputStream(file)) {
-                        out.write(job.toString().getBytes(StandardCharsets.UTF_8));
-                    }
-                    prefs.edit().remove("active_job").putString("result_file", file.getName()).apply();
-                    ui.post(() -> {
-                        polling = false;
-                        activeJob = null;
-                        resultFile = file.getName();
-                        setBusy(false);
-                        renderResult(job);
-                    });
-                } else if ("error".equals(status)) {
-                    prefs.edit().remove("active_job").apply();
-                    ui.post(() -> { polling = false; activeJob = null; showError(job.optString("error")); });
-                } else {
-                    ui.post(() -> {
-                        polling = false;
-                        progress.setProgress(job.optInt("progress", 0));
-                        statusView.setText(job.optString("log", status));
-                        if (foreground) ui.postDelayed(poll, 1200);
-                    });
-                }
-            } catch (Exception e) {
+                JSONObject json = CaptionFiles.read(this, id);
                 ui.post(() -> {
-                    polling = false;
-                    showError(e.getMessage());
-                    retry.setVisibility(View.VISIBLE);
+                    if (destroyed) return;
+                    try {
+                        captions.setCues(json.getJSONArray("cues")); resultId = id;
+                        noCues.setVisibility(captions.getItemCount() == 0 ? View.VISIBLE : View.GONE);
+                        noCues.setText(R.string.no_speech);
+                        play.setVisibility(View.VISIBLE); exports.removeAllViews();
+                        for (String extension : new String[]{"srt", "vtt", "json"}) {
+                            Button button = new Button(this);
+                            button.setText(getString(R.string.save_file) + " " + extension.toUpperCase(java.util.Locale.ROOT));
+                            button.setOnClickListener(v -> chooseExport(id, extension)); exports.addView(button);
+                        }
+                    } catch (Exception e) { error(e.getMessage()); }
                 });
-            }
+            } catch (Exception e) { error("Cannot load saved captions: " + e.getMessage()); }
         });
     }
-    private void loadResult() {
-        final String file = resultFile;
+    private void chooseExport(String id, String extension) {
+        prefs.edit().putString("export_id", id).putString("export_extension", extension).apply();
+        String mime = extension.equals("srt") ? "application/x-subrip" : extension.equals("vtt") ? "text/vtt" : "application/json";
+        startActivityForResult(new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
+                .setType(mime).putExtra(Intent.EXTRA_TITLE, "captions." + extension), SAVE);
+    }
+    private void export(Uri uri) {
+        String id = prefs.getString("export_id", ""), extension = prefs.getString("export_extension", "");
+        status.setText(R.string.saving);
         io.execute(() -> {
-            try {
-                JSONObject job = readResult(new File(getFilesDir(), file));
-                ui.post(() -> renderResult(job));
-            } catch (Exception e) { showError("Cannot restore captions: " + e.getMessage()); }
-        });
-    }
-    static JSONObject readResult(File file) throws Exception {
-        try (InputStream in = new FileInputStream(file);
-             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream()) {
-            byte[] buffer = new byte[8192];
-            int n;
-            while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
-            return new JSONObject(new String(out.toByteArray(), StandardCharsets.UTF_8));
-        }
-    }
-    private void renderResult(JSONObject job) {
-        try {
-            captions.setCues(job.getJSONArray("cues"));
-            noCues.setVisibility(captions.getItemCount() == 0 ? View.VISIBLE : View.GONE);
-            progress.setProgress(100);
-            JSONObject meta = job.getJSONObject("meta");
-            statusView.setText((captions.getItemCount() == 0 ? getString(R.string.no_speech) : getString(R.string.done))
-                    + " · " + meta.optString("language") + " · " + captions.getItemCount());
-            play.setVisibility(job.has("media_url") ? View.VISIBLE : View.GONE);
-            downloads.removeAllViews();
-            JSONObject files = job.getJSONObject("files");
-            Iterator<String> keys = files.keys();
-            while (keys.hasNext()) {
-                String kind = keys.next();
-                String rel = files.getString(kind);
-                Button button = new Button(this);
-                button.setText(getString(R.string.save_file) + " " + kind.toUpperCase(Locale.ROOT));
-                button.setOnClickListener(v -> chooseDownload(jobServer + rel));
-                downloads.addView(button);
-            }
-        } catch (Exception e) { showError("Invalid caption response: " + e.getMessage()); }
-    }
-    private void chooseDownload(String url) {
-        pendingDownload = url;
-        prefs.edit().putString("pending_download", url).apply();
-        String name = Uri.parse(url).getLastPathSegment();
-        String mime = "application/octet-stream";
-        if (name != null && name.endsWith(".srt")) mime = "application/x-subrip";
-        else if (name != null && name.endsWith(".vtt")) mime = "text/vtt";
-        else if (name != null && name.endsWith(".json")) mime = "application/json";
-        else if (name != null && name.endsWith(".mp4")) mime = "video/mp4";
-        else if (name != null && name.endsWith(".mkv")) mime = "video/x-matroska";
-        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-                .setType(mime).putExtra(Intent.EXTRA_TITLE, name);
-        startActivityForResult(intent, SAVE_FILE);
-    }
-    private void saveDownload(Uri destination) {
-        final String url = pendingDownload;
-        if (url == null) return;
-        statusView.setText(R.string.saving);
-        io.execute(() -> {
-            try (Response response = http.newCall(new Request.Builder().url(url).build()).execute()) {
-                if (!response.isSuccessful() || response.body() == null) throw new IOException("Download HTTP " + response.code());
-                try (InputStream in = response.body().byteStream();
-                     OutputStream out = getContentResolver().openOutputStream(destination, "wt")) {
-                    if (out == null) throw new IOException("Cannot open destination.");
-                    byte[] buffer = new byte[65536];
-                    int n;
-                    while ((n = in.read(buffer)) != -1) out.write(buffer, 0, n);
-                }
-                prefs.edit().remove("pending_download").apply();
-                ui.post(() -> {
-                    statusView.setText(R.string.downloaded);
-                    Toast.makeText(this, R.string.downloaded, Toast.LENGTH_LONG).show();
-                });
-            } catch (Exception e) { showError("Download: " + e.getMessage()); }
+            try (InputStream in = new FileInputStream(CaptionFiles.output(this, id, extension));
+                 OutputStream out = getContentResolver().openOutputStream(uri, "wt")) {
+                if (out == null) throw new IOException("Cannot open the chosen destination.");
+                byte[] bytes = new byte[65536]; int n;
+                while ((n = in.read(bytes)) != -1) out.write(bytes, 0, n);
+                ui.post(() -> status.setText(R.string.downloaded));
+            } catch (Exception e) { error(e.getMessage()); }
         });
     }
     private void openPlayer(double start) {
-        if (resultFile == null) return;
-        startActivity(new Intent(this, PlayerActivity.class)
-                .putExtra("result_file", resultFile).putExtra("server", jobServer).putExtra("start", start));
+        if (resultId != null) startActivity(new Intent(this, PlayerActivity.class)
+                .putExtra("result_id", resultId).putExtra("start", start));
     }
-    private void setBusy(boolean value) {
-        busy = value;
-        generate.setEnabled(!value);
-        check.setEnabled(!value);
-        serverView.setEnabled(!value);
-        findViewById(R.id.pickFile).setEnabled(!value);
+    private void error(String detail) {
+        if (!destroyed) ui.post(() -> status.setText(getString(R.string.error_prefix) + " " + detail));
     }
-    private void showError(String message) {
-        if (destroyed) return;
-        ui.post(() -> { setBusy(false); statusView.setText(getString(R.string.error_prefix) + " " + message); });
-    }
-    @Override protected void onResume() {
-        super.onResume();
-        foreground = true;
-        if (busy && activeJob != null) pollJob();
-    }
-    @Override protected void onPause() {
-        foreground = false;
-        ui.removeCallbacks(poll);
-        super.onPause();
-    }
-    @Override protected void onDestroy() {
-        destroyed = true;
-        ui.removeCallbacksAndMessages(null);
-        http.dispatcher().cancelAll();
-        io.shutdownNow();
-        super.onDestroy();
-    }
+    @Override protected void onResume() { super.onResume(); foreground = true; ui.removeCallbacks(refresh); ui.post(refresh); }
+    @Override protected void onPause() { foreground = false; ui.removeCallbacks(refresh); super.onPause(); }
+    @Override protected void onDestroy() { destroyed = true; ui.removeCallbacksAndMessages(null); io.shutdown(); super.onDestroy(); }
 }

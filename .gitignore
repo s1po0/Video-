@@ -39,3 +39,8 @@ mobile/keystore/*.sha256
 # Downloaded Android deliverables remain CI artifacts, not source files.
 deliverables/
 *.apk
+
+.cache/
+
+mobile/app/.cxx/
+mobile/app/src/androidTest/assets/

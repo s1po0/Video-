@@ -72,18 +72,17 @@ public class PlayerActivity extends AppCompatActivity {
             Toast.makeText(this, R.string.playback_error, Toast.LENGTH_LONG).show();
             return true;
         });
-        final String name = getIntent().getStringExtra("result_file");
-        final String server = getIntent().getStringExtra("server");
-        if (name == null || !name.equals(new File(name).getName()) || server == null) { finish(); return; }
+        final String id = getIntent().getStringExtra("result_id");
+        if (id == null || !id.matches("[a-f0-9]{32}")) { finish(); return; }
         io.execute(() -> {
             try {
-                JSONObject job = MainActivity.readResult(new File(getFilesDir(), name));
-                String media = job.getString("media_url");
+                JSONObject job = CaptionFiles.read(this, id);
+                String media = job.getString("media_uri");
                 ui.post(() -> {
                     if (isFinishing() || isDestroyed()) return;
                     try {
                         captions.setCues(job.getJSONArray("cues"));
-                        video.setVideoURI(Uri.parse(server + media));
+                        video.setVideoURI(Uri.parse(media));
                     } catch (Exception e) { fail(); }
                 });
             } catch (Exception e) { ui.post(this::fail); }

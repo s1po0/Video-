@@ -1,0 +1,18 @@
+package com.example.autosubtitle;
+
+/** Single-worker JNI API; close only after transcribe returns. Cancellation has no handle race. */
+final class WhisperBridge {
+    static { System.loadLibrary("caption_whisper"); }
+    static final class Segment {
+        final double start, end;
+        final String text;
+        Segment(double start, double end, String text) { this.start = start; this.end = end; this.text = text; }
+    }
+    static native long open(String model);
+    static native void close(long handle);
+    static native void resetCancel();
+    static native void cancel();
+    static native int progress(long handle);
+    static native String language(long handle);
+    static native Segment[] transcribe(long handle, float[] samples, String language, int threads);
+}

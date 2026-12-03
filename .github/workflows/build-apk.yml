@@ -18,6 +18,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-24.04
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5
@@ -32,20 +33,24 @@ jobs:
           test -d "$SDK" || { echo "::error::Hosted Android SDK not found: $SDK"; exit 1; }
           echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
-          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > sdk-setup.log 2>&1 || {
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" "ndk;27.2.12479018" "cmake;3.22.1" > sdk-setup.log 2>&1 || {
             tail -20 sdk-setup.log | while IFS= read -r line; do echo "::error::$line"; done
             exit 1
           }
+      - name: Prepare pinned speech test fixture
+        run: |
+          mkdir -p mobile/app/src/androidTest/assets
+          curl --fail --location --retry 3 https://github.com/ggml-org/whisper.cpp/raw/2eeeba56e9edd762b4b38467bab96c2517163158/samples/jfk.wav -o mobile/app/src/androidTest/assets/jfk.wav
       - name: Build installable debug APK and lint
         working-directory: mobile
         run: |
           chmod +x gradlew
           set +e
-          ./gradlew assembleDebug lintDebug assembleRelease --no-daemon --stacktrace > build.log 2>&1
+          ./gradlew assembleDebug lintDebug testDebugUnitTest assembleRelease assembleDebugAndroidTest --no-daemon --stacktrace > build.log 2>&1
           STATUS=$?
           cat build.log
           if [ "$STATUS" -ne 0 ]; then
-            grep -E 'error:|Error:|What went wrong|Execution failed|Could not|not found' build.log | head -20 | while IFS= read -r line; do
+            grep -E 'error:|Error:|What went wrong|Execution failed|Could not|not found|FAILED|failure' build.log | head -25 | while IFS= read -r line; do
               echo "::error::$line"
             done
             exit "$STATUS"
@@ -55,6 +60,14 @@ jobs:
         with:
           name: autosubtitle-debug-apk
           path: mobile/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Upload device smoke test APKs
+        uses: actions/upload-artifact@v4
+        with:
+          name: apk-smoke-inputs
+          path: |
+            mobile/app/build/outputs/apk/debug/app-debug.apk
+            mobile/app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
           if-no-files-found: error
       - name: Upload unsigned release for owner signing
         uses: actions/upload-artifact@v4
@@ -68,3 +81,52 @@ jobs:
         with:
           name: android-lint
           path: mobile/app/build/reports/lint-results-debug.*
+
+  device-smoke:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: apk-smoke-inputs
+          path: .ci/apks
+      - name: Download the real tiny model for device test
+        run: |
+          mkdir -p .ci
+          curl --fail --location --retry 3 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin?download=true' -o .ci/ggml-tiny.bin
+          echo 'bd577a113a864445d4c299885e0cb97d4ba92b5f  .ci/ggml-tiny.bin' | sha1sum --check
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Real offline recognition on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 29
+          arch: x86_64
+          target: default
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 3072
+          script: |
+            adb install -r .ci/apks/debug/app-debug.apk
+            adb install -r .ci/apks/androidTest/debug/app-debug-androidTest.apk
+            adb shell mkdir -p /sdcard/Android/data/com.example.autosubtitle/files
+            adb push .ci/ggml-tiny.bin /sdcard/Android/data/com.example.autosubtitle/files/ggml-tiny.bin
+            adb shell svc wifi disable
+            adb shell svc data disable
+            adb shell am instrument -w com.example.autosubtitle.test/androidx.test.runner.AndroidJUnitRunner > .ci/device-test.log 2>&1
+            cat .ci/device-test.log
+            grep -Eq 'OK \([1-9][0-9]* tests?\)' .ci/device-test.log || { cat .ci/device-test.log | while IFS= read -r line; do echo "::error::$line"; done; exit 1; }
+      - name: Upload device verification report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: local-recognition-device-test
+          path: .ci/device-test.log

@@ -1,85 +1,89 @@
-# Auto Subtitle — Native Android
+# Auto Subtitle 3.0 — Standalone Android
 
-ڕووکاری ئەندرۆید بۆ دروستکردنی ژێرنووس بە هەمان زمانی ڤیدیۆ، بێ وەرگێڕان.
+This version **does not require a server**. The app downloads the official multilingual
+Whisper `base` (142 MiB, recommended) or `tiny` (75 MiB, faster) model once, then processes
+your video/audio entirely on the phone with whisper.cpp. No API key, account or media
+upload. After a verified model is installed, recognition, preview and export work offline.
 
-**This is a client/server app, not an offline speech model.** The Python/Whisper/ffmpeg backend runs on your PC/server; Android selects/uploads media, polls progress, previews captions and exports files. The interface is Kurdish Sorani, but stock Whisper **does not support Kurdish speech**. English, Arabic, Persian, Turkish and other supported languages are available.
+## Phone requirements / usage
 
-## Download the built test APK
+- Android **8.0+**, **64-bit ARM** phone (or x86_64 emulator).
+- Free storage for the model plus temporary download and outputs. At least 220 MB free
+  before preparing Base; several GB of RAM recommended. The app refuses inference when
+  free RAM is critically low; try Tiny if Base is too heavy.
+- Select Base/Tiny, tap Prepare or Generate, and consent to the one-time HTTPS download
+  from Hugging Face. Wi-Fi recommended. Incomplete downloads resume on retry. Cancellation
+  keeps the partial download; clearing app storage removes it and the models.
+- If that host is unreachable, download the matching official `ggml-base.bin` or
+  `ggml-tiny.bin` yourself and choose **Import .bin**. Import/download checks the pinned
+  upstream checksum before marking a model ready. A different/fine-tuned model is not
+  silently accepted.
+- Choose a video or audio document, choose its **spoken** language (or Auto), then Generate.
+  The source file is read in place; it is not copied wholesale or uploaded.
+- Processing runs as a foreground service with a progress notification and Cancel action.
+  Keep the phone charged for long films. CPU inference can be slower than real time,
+  consume battery and warm the phone. Android/manufacturer power limits can interrupt it;
+  the next launch reports interruption rather than inventing a result.
+- Tap a caption to preview the original local file at that time. Toggle CC or use normal
+  media controls. Preview requires the source file and its document permission to remain
+  available and a codec supported by Android.
+- Save **SRT, VTT or JSON** through the system document picker into Downloads or another
+  user-selected provider. No broad storage permission is requested.
 
-[Download autosubtitle-debug-apk](https://github.com/s1po0/Video-/actions/runs/47097305271/artifacts/15713127696)
+The interface is Sorani, but the bundled stock Whisper models do **not** support Kurdish
+speech (`ckb`, `kmr`, `ku`). English, Arabic, Persian, Turkish and other listed supported
+languages can be transcribed in the original language. No translation or synthetic/demo
+captions. Accuracy depends on language, noise and model; review the output.
 
-The ZIP contains **app-debug.apk**, version 2.1 (Android 7.0+). Unzip and install that file. GitHub login/repository access may be required. Built from revision `b81eb34`; [Gradle build and Android lint succeeded](https://github.com/s1po0/Video-/actions/runs/47097305271). This is a development-signed test build, not an owner-signed production release, and has not yet been smoke-tested on a device. The Python speech server is still required.
+## Implementation
 
-## Build an installable test APK
+Android MediaExtractor/MediaCodec decode the first audio track. Streaming mono resampling
+to 16 kHz feeds bounded 30-second windows with a 1-second overlap to a single native CPU
+worker. Token-timestamp segments are clamped onto the original timeline and overlaps
+removed. Silence is not replaced with canned text. Caption JSON/SRT/VTT are saved in
+private app storage; the latest result is restored on reopen. Process death is recorded as
+an interruption; partial recognition is not automatically resumed.
 
-Requirements: JDK 17, Android SDK (platform 34/build tools), network access to Google's Android and Maven repositories, and Gradle's distribution server on first build.
+Native source: whisper.cpp **v1.8.3**, commit
+`2eeeba56e9edd762b4b38467bab96c2517163158`, archive SHA-256 pinned in CMake.
+CPU-only, portable ARM64/x86_64 builds. Models are **not** bundled in the APK. The only
+application HTTP client is the model downloader; playback uses the local document URI.
+See THIRD_PARTY_NOTICES.md and WHISPER-LICENSE.
 
-### Android Studio
+## Build
 
-1. Open the `mobile/` directory in Android Studio.
-2. Let SDK installation and Gradle sync complete.
-3. Build the **debug** APK or Run on an Android 7.0+ device/emulator.
-
-### Terminal
+JDK 17, Android SDK 34, NDK 27.2.12479018, CMake 3.22.1, Gradle 8.2:
 
 ```bash
 cd mobile
-# Set ANDROID_HOME to your SDK directory, or configure local.properties.
-./gradlew assembleDebug lintDebug
+./gradlew assembleDebug lintDebug testDebugUnitTest
+# app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Install `app/build/outputs/apk/debug/app-debug.apk` on a test device, or:
+First build requires network access to Gradle, Google/Maven and pinned GitHub native
+source. The **Android APK** workflow builds/lints/unit-tests, uploads the installable debug
+APK, and runs an emulator test with an actual Tiny model and known spoken recording.
+The emulator is taken offline before recognition; no mocked engine in that test.
+A configured workflow is not a successful test: check its actual run status.
 
-```bash
-adb install -r app/build/outputs/apk/debug/app-debug.apk
-```
+For an owner-signed release, create a **private** key using
+`bash mobile/keystore/gen_keystore.sh`, copy `mobile/signing.properties.example` to the
+ignored `mobile/signing.properties`, fill it locally and run `bash mobile/build_apk.sh`.
+Never use the old exposed development key from Git history. Debug APKs are for testing;
+changing signing keys may require uninstalling an older installation (export data first).
 
-`gradlew` is executable in Git. If your checkout lost that permission, run `chmod +x gradlew`.
+## Limitations / privacy
 
-### CI
-
-The **Android APK** GitHub Actions workflow runs on mobile-related pushes to `main`/`arena/**`, pull requests and manual dispatch. It builds/lints debug and builds unsigned release, then uploads:
-
-- `autosubtitle-debug-apk`: installable for testing.
-- `autosubtitle-unsigned-release`: **not installable until signed by the owner**.
-- `android-lint`: report.
-
-It does not publish releases or distribute a publicly known signing key. Download artifacts only from a successful run of the revision you intend to test. A debug APK uses a development certificate; don't use it for production or assume it updates a previously signed release.
-
-## Connect to the server
-
-Follow the root [README](../README.md) to install/start Flask, faster-whisper and ffmpeg. On the phone:
-
-1. Enter your server's full HTTP/HTTPS address. Use the PC's LAN IP when on the same Wi-Fi. For the Android emulator, `http://10.0.2.2:5000` reaches the host machine.
-2. Tap the connection check. First recognition may still need to download model weights.
-3. Choose video/audio; choose the **spoken** language or auto-detection, model and output format.
-4. Generate. Keep the app open during upload. After the server accepts the job, processing is server-side; reopening the app resumes checking.
-5. Tap a caption to open playback at that timestamp. Tap CC to toggle captions; normal playback controls are available.
-6. Save SRT/VTT/JSON through the Android document picker. Choose Downloads, Drive or another document provider. No broad storage permission is required.
-
-The selected server and the server attached to a job are stored separately: changing the input address does not silently redirect an existing result's downloads/playback.
-
-## Private release signing
-
-The old committed key is publicly exposed and must not be used. A new owner key won't normally update an APK signed with the old key; uninstall/reinstall may be necessary. Back up/export important data first.
-
-```bash
-# JDK keytool prompts for a new password locally; don't paste it into chat.
-bash mobile/keystore/gen_keystore.sh
-# Default key path: ~/.android/autosubtitle-release.keystore
-cp mobile/signing.properties.example mobile/signing.properties
-# Edit the ignored file locally with your absolute key path, alias and passwords.
-bash mobile/build_apk.sh
-```
-
-Signed release: `mobile/app/build/outputs/apk/release/app-release.apk`.
-
-Without `mobile/signing.properties`, `assembleRelease` produces an **unsigned** release. `assembleDebug` remains installable. Keep key/password backups private; never commit signing properties, `.p12`, `.jks`, `.keystore` or base64 copies. Removing a key from the latest commit does not remove it from Git history.
-
-## Limitations and QA
-
-- Full server requirements, privacy/retention and queue limitations are in the root README.
-- No automatic background/resumable uploads, no offline on-phone recognition, no translation.
-- Preview depends on the phone's codecs and a reachable original server. Use MP4/H.264/AAC for widest compatibility.
-- Completed caption JSON is local, but playable media and downloadable outputs remain on the server.
-- Device/emulator smoke tests are listed in [TESTING.md](../TESTING.md). Static Java/resource tests are not a successful APK build or device test.
+- No speaker diarization, translation, editable caption timeline or burned-video export in
+  the standalone Android UI. Its deliverables are sidecar SRT/VTT/JSON and local preview.
+- Android codec/container support varies. MP4/H.264/AAC, MP3 and WAV are safest; unsupported
+  audio produces an error, not a sample transcript. First audio track is selected.
+- Fixed window boundaries and long-segment splits can still affect timing/words; test your
+  recordings. Multilingual/quiet/noisy speech can produce recognition errors/hallucinations.
+- Model source uses HTTPS and official upstream **legacy SHA-1** checksums. Source code
+  uses a pinned SHA-256. Checksums are integrity checks, not a promise of recognition quality.
+- Models, partial downloads, caption results and selected document permissions remain in
+  private app storage until cleared/uninstalled. Exported files remain where you save them.
+  Android cloud backup is disabled. No telemetry/analytics is implemented.
+- Choosing a cloud document provider for input/export may itself use the network; the
+  application never uploads media to a transcription server.
