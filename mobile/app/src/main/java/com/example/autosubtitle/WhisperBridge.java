@@ -4,23 +4,15 @@ package com.example.autosubtitle;
 final class WhisperBridge {
     static final String BACKEND;
     static {
-        String selected = NativeCpu.libraryName(Boolean.getBoolean("autosubtitle.portable"), Boolean.getBoolean("autosubtitle.fp16Only"),
-                NativeCpu.capabilities(), NativeCpu.capabilities2());
+        String selected = NativeCpu.libraryName(Boolean.getBoolean("autosubtitle.portable"), NativeCpu.capabilities());
         String description;
         try {
             System.loadLibrary(selected);
-            description = selected.endsWith("_i8mm") ? "ARM FP16 + DOTPROD + I8MM" :
-                    selected.endsWith("_fp16") ? "ARM NEON FP16" : "portable CPU";
+            description = selected.endsWith("_fp16") ? "ARM NEON FP16" : "portable CPU";
         } catch (UnsatisfiedLinkError e) {
-            if (selected.equals("caption_whisper")) throw e;
-            try {
-                if (!selected.endsWith("_i8mm")) throw e;
-                System.loadLibrary("caption_whisper_fp16");
-                description = "ARM NEON FP16 (I8MM unavailable)";
-            } catch (UnsatisfiedLinkError fallback) {
-                System.loadLibrary("caption_whisper");
-                description = "portable CPU (accelerated library unavailable)";
-            }
+            if (!selected.endsWith("_fp16")) throw e;
+            System.loadLibrary("caption_whisper");
+            description = "portable CPU (FP16 library unavailable)";
         }
         BACKEND = description;
     }

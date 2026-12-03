@@ -176,11 +176,10 @@ jobs:
           cmake -S mobile/app/src/main/cpp -B .ci/arm -DCAPTION_HOST_VALIDATION=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ 2>&1 | tee .ci/configure.log
           cmake --build .ci/arm --parallel 2 2>&1 | tee .ci/compile.log
           javac -d .ci/classes mobile/app/src/main/java/com/example/autosubtitle/{NativeCpu,WhisperBridge}.java mobile/bench/NativeBench.java
-      - name: Compare FP16 balanced, advanced balanced and advanced Turbo
+      - name: Compare FP16 balanced and Turbo on identical long audio
         run: |
           set -o pipefail
           for MODEL in tiny base; do
-            java -Djava.library.path=.ci/arm -Dautosubtitle.fp16Only=true -cp .ci/classes com.example.autosubtitle.NativeBench .ci/ggml-$MODEL.bin .ci/jfk.wav .ci/$MODEL-fp16-balanced.txt balanced 4 2>&1 | tee .ci/$MODEL-fp16-balanced.log
             for PROFILE in balanced turbo; do
               java -Djava.library.path=.ci/arm -cp .ci/classes com.example.autosubtitle.NativeBench .ci/ggml-$MODEL.bin .ci/jfk.wav .ci/$MODEL-$PROFILE.txt $PROFILE 4 2>&1 | tee .ci/$MODEL-$PROFILE.log
             done

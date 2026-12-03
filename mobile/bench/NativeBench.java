@@ -10,8 +10,7 @@ public final class NativeBench {
         boolean portable = Boolean.getBoolean("autosubtitle.portable");
         boolean turbo = args.length > 3 && args[3].equals("turbo");
         int repeat = args.length > 4 ? Integer.parseInt(args[4]) : 1;
-        String selected = NativeCpu.libraryName(portable, Boolean.getBoolean("autosubtitle.fp16Only"), NativeCpu.capabilities(), NativeCpu.capabilities2());
-        String expected = selected.endsWith("_i8mm") ? "ARM FP16 + DOTPROD + I8MM" : selected.endsWith("_fp16") ? "ARM NEON FP16" : "portable CPU";
+        String expected = portable ? "portable CPU" : "ARM NEON FP16";
         if (!WhisperBridge.BACKEND.equals(expected)) throw new AssertionError("Expected " + expected + ", got " + WhisperBridge.BACKEND);
         byte[] wav = Files.readAllBytes(Paths.get(args[1]));
         ByteBuffer b = ByteBuffer.wrap(wav).order(ByteOrder.LITTLE_ENDIAN);
