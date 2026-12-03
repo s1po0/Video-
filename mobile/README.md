@@ -1,4 +1,4 @@
-# Auto Subtitle 3.3 — Standalone Android
+# Auto Subtitle 3.4 — Standalone Android
 
 This version **does not require a server**. The app downloads the official multilingual
 Whisper `base` (142 MiB, recommended) or `tiny` (75 MiB, faster) model once, then processes
@@ -57,10 +57,11 @@ on the user's physical device.
 
 Android MediaExtractor/MediaCodec decode the first audio track. Streaming mono resampling
 to 16 kHz feeds bounded 30-second windows with a 1-second overlap to a single native CPU
-worker. Fast mode is the default: segment timestamps, one greedy decode without
-repeated temperature fallback. A visible precise checkbox restores word/token timing
-and temperature fallback (slower; can improve recovery on difficult speech). Fast mode
-may reduce timing/recognition quality. Segments are clamped onto the original timeline
+worker. Segment timing is the default; a checkbox enables the slower token/word timing.
+Both profiles now retain upstream temperature fallback for difficult speech. Disabling
+that recovery in v3.3 fast mode was a quality tradeoff; v3.4 removes that tradeoff instead
+of relying on it for speed. Tiny still has model-capacity limits; Base is recommended
+for accuracy and a known spoken language should be selected explicitly. Segments are clamped onto the original timeline
 and overlaps removed. Silence is not replaced with canned text. Caption JSON/SRT/VTT are saved in
 private app storage; the latest result is restored on reopen. Process death is recorded as
 an interruption. Each completed window is checkpointed atomically, including prior
@@ -70,8 +71,18 @@ URI grants depend on the source provider; a revoked/deleted source must be selec
 
 Debug APK inference kernels are now explicitly optimized with `-O3` for **C and C++**.
 The build checks actual CMake compile commands for both shipped ABIs (not AGP's
-flag-stripped IDE tooling database); both Debug and RelWithDebInfo are covered. Measured RTF/approximate
+flag-stripped IDE tooling database); both Debug and RelWithDebInfo are covered.
+A separate complete FP16 engine is packaged for ARM64. A baseline native probe reads
+kernel HWCAP, requiring both scalar FPHP and SIMD ASIMDHP before loading it. Only the
+selected engine is loaded; legacy ARM64 and x86_64 keep the portable engine. No dotprod,
+SVE or i8mm requirement is introduced. Engine identity is shown with performance data.
+The Copy performance button includes phone model, Android/ABI and last completed timing.
+Measured RTF/approximate
 ETA appears after completed windows; no ARM-phone speedup factor has been established.
+Native ARM Linux CI compares the actual production JNI engines with Tiny and Base:
+11-second JFK speech, two threads, one warmup and median of three recognition trials.
+Tiny portable/FP16: 3.652/1.055 seconds; Base: 8.409/2.194 seconds. These exclude model
+loading, Android decoding and export, and are **not phone or feature-film benchmarks**.
 No promise of a feature film in seconds on a phone. For repository comparisons and
 tradeoffs see [PERFORMANCE_RESEARCH.md](PERFORMANCE_RESEARCH.md).
 

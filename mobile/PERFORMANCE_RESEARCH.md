@@ -41,3 +41,49 @@ instrumentation tests on **both API29 and API35 passed**, offline with real Tiny
 recognition. Includes going Home/Activity destruction and partial/completed checkpoint
 continuation. This establishes those regression cases, not an ARM-phone speedup ratio or
 survival after force stop. See `../VERIFICATION.md` for artifact links and exact limits.
+
+## v3.4 follow-up: accelerate the kernels, not a smaller/less accurate model
+
+The user clarified their source languages are English, Chinese and Japanese, not Kurdish,
+and correctly noted that Base on the same unaccelerated path is slower than Tiny.
+
+- Added a separately compiled ARM64 engine using `-march=armv8-a+fp16` for all its
+  pinned CPU engine targets. The portable engine and tiny CPU probe remain baseline.
+  Runtime selection reads kernel HWCAP and requires **both** FPHP and ASIMDHP. It does
+  not guess capabilities from a phone name or globally raise the minimum ARM ISA.
+- The two static target graphs are independent and only the selected complete JNI DSO
+  is loaded. Target and upstream directory definitions are preserved. APK packaging and
+  actual per-configuration compile commands are checked, including no FP16 in fallback.
+- Restored upstream temperature fallback in **both** decoding profiles. v3.3's disabled
+  fallback could worsen difficult film dialogue. The timing checkbox now changes token
+  alignment only; Tiny's model-capacity limits are not claimed to disappear.
+- Completion/copy reports include the selected engine, measured processing time/RTF
+  and device identity. Export-only recovery is not reported as zero-RTF recognition.
+- Revisited [SenseVoice](https://github.com/FunAudioLLM/SenseVoice): its released Small
+  checkpoint covers all three requested languages (also Cantonese/Korean) with a
+  non-autoregressive architecture. Its published comparisons are task/hardware-specific,
+  not proof on this user's phone. It remains an alternative to evaluate, not a silently
+  substituted engine: model/license, Android runtime, VAD and caption timestamps need
+  their own validation. No new server, model upload or unverified speed claim was added.
+
+### Measured ARM result
+
+[Run 47149353138](https://github.com/s1po0/Video-/actions/runs/47149353138), source
+`fcc8fefea589f150952687d957fce5e350289183`; native ARM64 Linux runner, same production
+Java/JNI code and weights, 11.000-second JFK fixture, manual English, two threads,
+one warmup followed by the median of three recognition trials, separate JVM per engine:
+
+| Model | Portable CPU (s) | ARM FP16 (s) | Portable/FP16 |
+|---|---:|---:|---:|
+| Tiny | 3.652 | 1.055 | 3.46x |
+| Base | 8.409 | 2.194 | 3.83x |
+
+In this one controlled comparison, FP16 Base was faster than portable Tiny (2.194 vs
+3.652 seconds). Both recognized the asserted spoken words with ordered segments. This
+is **not a phone benchmark**, WER/CER study, full-film result, or proof of quality on
+Chinese/Japanese. Timing excludes model loading, Android decoding/export and thermal
+throttling. Tests do not establish an equivalent speedup on every supported phone.
+
+Build/lint/eight JVM tests, both Android29/35 eight-test instrumentation suites, native
+FP16/portable real-model benchmark, compiler ISA isolation and APK engine-presence checks
+all passed. See `../VERIFICATION.md` for artifacts and remaining acceptance work.

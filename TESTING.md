@@ -1,4 +1,4 @@
-# Verification and acceptance — standalone Android 3.3
+# Verification and acceptance — standalone Android 3.4
 
 ## Automated checks
 
@@ -48,6 +48,14 @@ decoder seeking/trimming to 5 seconds; real fast-mode Tiny recognition after goi
 and destroying the Activity; partial-checkpoint continuation preserving previous cues;
 and completed-checkpoint export. These are targeted lifecycle/recovery tests, not an
 arbitrary process-kill/OEM survival guarantee. See `mobile/PERFORMANCE_RESEARCH.md`.
+The v3.4 native ARM64 Linux job builds the same JNI code for portable and FP16 engines,
+uses the production kernel-capability dispatcher in separate JVMs, verifies actual
+Tiny/Base speech recognition and benchmarks identical audio/threads/warmup/trials. Two
+additional JVM tests reject scalar-only/vector-only/absent FP16 masks and verify the
+portable override. APK checks require the probe and portable engines in both ABIs and
+the FP16 engine in ARM64 only. Compile-command checks reject ISA leakage into fallback.
+These complement Android emulator tests, not physical ARM-phone acceptance.
+
 A configured test is not a passing test: see VERIFICATION.md for completed run results.
 
 ## Required manual phone acceptance
@@ -69,6 +77,9 @@ A configured test is not a passing test: see VERIFICATION.md for completed run r
       every 29-second window boundary. Try Base versus Tiny.
 - [ ] Silence/music/noisy/quiet speech is never replaced by demonstration captions.
       Review actual model hallucinations/errors; no universal accuracy guarantee.
+- [ ] Verify `ARM NEON FP16` appears on a capable phone and `portable CPU` on legacy
+      devices. Copy performance information and compare the same video/model/language
+      across versions, including quality on English/Chinese/Japanese film dialogue.
 - [ ] A long recording stays responsive with bounded audio memory and recycled rows;
       measure speed, RAM, heat and battery. Stop if the phone becomes too hot.
 - [ ] Notification/progress and Cancel work while backgrounded. Rotate, resume, lock
