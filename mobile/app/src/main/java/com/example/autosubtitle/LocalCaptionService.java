@@ -146,7 +146,9 @@ public class LocalCaptionService extends Service {
             check();
             LocalJobs.publish("saving", 99, "", null);
             String result = CaptionFiles.save(this, collector.cues, media, job.name, model, selectedLanguage[0]);
-            getSharedPreferences("local_captions", MODE_PRIVATE).edit().putString("last_result", result).apply();
+            // Keep the completed audio checkpoint until the result pointer is durable too.
+            if (!getSharedPreferences("local_captions", MODE_PRIVATE).edit().putString("last_result", result).commit())
+                throw new java.io.IOException("Cannot save result settings. Free storage and tap Resume.");
             JobCheckpoint.clear(this);
             terminal = "done"; savedResult = result;
             detail = collector.cues.isEmpty() ? getString(R.string.no_speech) : getString(R.string.done);
