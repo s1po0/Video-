@@ -1,4 +1,4 @@
-# Verification and acceptance — standalone Android 3.2
+# Verification and acceptance — standalone Android 3.3
 
 ## Automated checks
 
@@ -40,7 +40,14 @@ active job, check readable button text and non-duplicated completion messages, s
 changing display-only status text, and copy a status snapshot without text selection.
 
 This tests one known recording/model on those emulator configurations, **not** general accuracy,
-ARM-phone performance, foreground service lifecycle, or all Android codec implementations.
+ARM-phone performance, OEM overnight/screen-off policies, or all Android codec implementations.
+
+The v3.3 suite additionally verifies actual native Debug compile commands include `-O3`
+for C and C++ kernels on both ABIs; atomic checkpoint round-trip/reset; the Android audio
+decoder seeking/trimming to 5 seconds; real fast-mode Tiny recognition after going Home
+and destroying the Activity; partial-checkpoint continuation preserving previous cues;
+and completed-checkpoint export. These are targeted lifecycle/recovery tests, not an
+arbitrary process-kill/OEM survival guarantee. See `mobile/PERFORMANCE_RESEARCH.md`.
 A configured test is not a passing test: see VERIFICATION.md for completed run results.
 
 ## Required manual phone acceptance
@@ -67,8 +74,9 @@ A configured test is not a passing test: see VERIFICATION.md for completed run r
 - [ ] Notification/progress and Cancel work while backgrounded. Rotate, resume, lock
       screen and deny notification permission on Android 13+; no crash or duplicate job.
 - [ ] Kill/restart the app mid-job: it reports interruption, not a fake completion or
-      silent automatic restart. It is acceptable to generate again; partial recognition
-      is not resumable in this version.
+      silent automatic restart. Tap Resume to retain prior completed windows; only the
+      interrupted window may run again. Confirm Reset clears the checkpoint, while a
+      new Generate asks before replacing it. Test revoked document access errors.
 - [ ] Completed captions reload on reopening. Tap-to-seek, play/pause, CC and paused
       seeks work on the original local file. Revoked/deleted-source access fails clearly.
 - [ ] Save SRT/VTT/JSON with the document picker, cancel/save again, and open exported

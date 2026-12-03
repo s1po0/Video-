@@ -31,3 +31,13 @@ Read upstream source/readmes through GitHub; these are design references, not ve
 ## Verification plan
 
 Build/lint/JVM tests and real offline Tiny recognition on Android29/35; checkpoint serialization/reset and actual decoder seek tests; fast foreground-service recognition after going Home and destroying the Activity; completed-checkpoint restoration/export. Existing precise JNI recognition/export/cancel and selection/reset regression tests remain. These do not reproduce every OEM's screen-off/overnight behavior or simulate arbitrary hard process death mid-fsync. A physical ARM phone comparison (same audio/model/settings, cold/warm runs, wall time/RTF, temperature, quality) is still required before publishing speedup claims.
+
+## Completed verification
+
+[Run 47127616649](https://github.com/s1po0/Video-/actions/runs/47127616649), application
+revision `6b1bd5967a92a3ff979d3b188dd9906e4f5618ca`: build/lint/six JVM tests,
+actual target-level optimization checks for both native configurations/ABIs, and all eight
+instrumentation tests on **both API29 and API35 passed**, offline with real Tiny speech
+recognition. Includes going Home/Activity destruction and partial/completed checkpoint
+continuation. This establishes those regression cases, not an ARM-phone speedup ratio or
+survival after force stop. See `../VERIFICATION.md` for artifact links and exact limits.

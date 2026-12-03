@@ -1,4 +1,4 @@
-# Auto Subtitle 3.2 — Standalone Android
+# Auto Subtitle 3.3 — Standalone Android
 
 This version **does not require a server**. The app downloads the official multilingual
 Whisper `base` (142 MiB, recommended) or `tiny` (75 MiB, faster) model once, then processes
@@ -23,7 +23,10 @@ upload. After a verified model is installed, recognition, preview and export wor
 - Processing runs as a foreground service with a progress notification and Cancel action.
   Keep the phone charged for long films. CPU inference can be slower than real time,
   consume battery and warm the phone. Android/manufacturer power limits can interrupt it;
-  the next launch reports interruption rather than inventing a result.
+  use the new background/battery settings guide to allow unrestricted background use.
+  Home/navigation does not cancel the service. After process death/Force stop, open the
+  app and tap **Resume** to continue the last durable audio checkpoint, rather than
+  restarting the whole film. The current unfinished window may need to run again.
 - Tap a caption to preview the original local file at that time. Toggle CC or use normal
   media controls. Preview requires the source file and its document permission to remain
   available and a codec supported by Android.
@@ -54,10 +57,23 @@ on the user's physical device.
 
 Android MediaExtractor/MediaCodec decode the first audio track. Streaming mono resampling
 to 16 kHz feeds bounded 30-second windows with a 1-second overlap to a single native CPU
-worker. Token-timestamp segments are clamped onto the original timeline and overlaps
-removed. Silence is not replaced with canned text. Caption JSON/SRT/VTT are saved in
+worker. Fast mode is the default: segment timestamps, one greedy decode without
+repeated temperature fallback. A visible precise checkbox restores word/token timing
+and temperature fallback (slower; can improve recovery on difficult speech). Fast mode
+may reduce timing/recognition quality. Segments are clamped onto the original timeline
+and overlaps removed. Silence is not replaced with canned text. Caption JSON/SRT/VTT are saved in
 private app storage; the latest result is restored on reopen. Process death is recorded as
-an interruption; partial recognition is not automatically resumed.
+an interruption. Each completed window is checkpointed atomically, including prior
+cues and selected model/language/mode. Resume is explicit (never a hidden retry/upload).
+New-job replacement asks for confirmation; Reset clears checkpoints too. Persistable
+URI grants depend on the source provider; a revoked/deleted source must be selected again.
+
+Debug APK inference kernels are now explicitly optimized with `-O3` for **C and C++**.
+The build checks actual CMake compile commands for both shipped ABIs (not AGP's
+flag-stripped IDE tooling database); both Debug and RelWithDebInfo are covered. Measured RTF/approximate
+ETA appears after completed windows; no ARM-phone speedup factor has been established.
+No promise of a feature film in seconds on a phone. For repository comparisons and
+tradeoffs see [PERFORMANCE_RESEARCH.md](PERFORMANCE_RESEARCH.md).
 
 Native source: whisper.cpp **v1.8.3**, commit
 `2eeeba56e9edd762b4b38467bab96c2517163158`, archive SHA-256 pinned in CMake.
