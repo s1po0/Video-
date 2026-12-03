@@ -6,10 +6,12 @@ import shlex
 
 root = pathlib.Path('app/.cxx')
 databases = list(root.rglob('compile_commands.json'))
-print('Native compile databases:', [str(p) for p in databases])
+print('::notice::Native compile databases: ' + str([str(p) for p in databases]))
 checked = set()
 for path in databases:
-    if not any(p.lower() == 'debug' for p in path.parts):
+    # AGP's tools/debug database is an IDE-only view with optimization flags removed.
+    # Check the real CMake configuration, which may be RelWithDebInfo for this APK.
+    if 'tools' in path.parts or not any(p in ('Debug', 'RelWithDebInfo') for p in path.parts):
         continue
     for entry in json.loads(path.read_text()):
         source = pathlib.Path(entry['file']).name
