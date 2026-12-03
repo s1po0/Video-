@@ -1,4 +1,4 @@
-# Verification and Android acceptance checklist
+# Verification and acceptance — standalone Android 3.0
 
 ## Automated checks
 
@@ -6,53 +6,74 @@
 python -m venv .venv
 . .venv/bin/activate
 pip install -r requirements-dev.txt
-# Install ffmpeg on your system to include integration coverage.
 python -m pytest -q
-node --check static/app.js
-cd mobile && ./gradlew assembleDebug lintDebug
+# Install system ffmpeg to include companion-backend integration tests.
+cd mobile
+./gradlew assembleDebug lintDebug testDebugUnitTest assembleDebugAndroidTest
 ```
 
-The Python suite uses **mocked speech engines** to verify API parameters and caption handling. Its ffmpeg integration creates a synthetic video/tone (not a spoken recording), extracts PCM, burns captions and reads a muxed subtitle stream back. Java parsing/resource checks do not compile Android classes or verify Android behavior.
+Python tests check the optional server and SDK-independent Java syntax/resources/source
+contracts. They mock server speech engines and are **not** on-device recognition tests.
+JVM tests cover streaming resampling, bounded overlapping windows, timestamp carry,
+Unicode line wrapping and overlap de-duplication. Lint and compilation are separate checks.
 
-In the Arena development sandbox, ffmpeg integration can be exercised without changing production dependencies by installing `imageio-ffmpeg` into the development virtualenv and exposing its bundled executable as `ffmpeg` in PATH. Production still needs a normal ffmpeg installation.
+## Real-model Android instrumentation test
 
-## Required real-model test (not replaceable by sample/demo mode)
+`LocalRecognitionTest` is intentionally not a mock. The Android APK workflow:
 
-1. Install `requirements.txt` and ffmpeg on the server; allow model-weight downloads or pre-cache them.
-2. Start `python app.py`; check `/api/health`. `ready=true` means engine package/ffmpeg detected, **not** model-weight availability.
-3. Use a short recording with known spoken English, Arabic or another supported language. Record the exact reference transcript.
-4. Upload from Android with auto language, model `base`, output `both`.
-5. Verify the result contains the actual spoken words, not canned sample text. Confirm the same source language and no translation.
-6. Inspect timing against audible words, pauses and the last seconds of the clip. Review/compare transcript errors; repeat with `small` if needed.
-7. Repeat with silence/music-only audio. Empty captions or recognizer mistakes must not be replaced by demonstration text. Real recognizers can still hallucinate; review remains necessary.
-8. Disable access to uncached model weights and verify a useful job error; no fake successful captions.
-9. Send `language=ckb` and confirm rejection explaining unsupported stock Whisper, not mapping to Persian/Arabic.
+1. Builds the native JNI library for ARM64 and x86_64 from pinned whisper.cpp source.
+2. Includes the pinned upstream JFK recording in the **test APK only**.
+3. Downloads the actual multilingual Tiny model and verifies the official checksum.
+4. Boots an Android 10 x86_64 emulator, installs app/test APKs and stages the model.
+5. Turns off emulator Wi-Fi and mobile data **before** recognition.
+6. Imports/verifies the model through `ModelFiles`, decodes the real recording using
+   Android MediaExtractor/MediaCodec, resamples/windows it and calls native Whisper.
+7. Asserts the actual recognized English contains `ask` and `country`, verifies cue
+   ordering, writes SRT/VTT/JSON, reads them back and checks `uploaded=false`.
+8. Verifies the native cancellation path. The instrumentation report must say `OK`;
+   the `adb` process exit code alone is not treated as proof of test success.
 
-## Android device/emulator acceptance
+This tests one known recording/model/device combination, **not** general accuracy,
+ARM-phone performance, foreground service lifecycle, or all Android codec implementations.
+A configured test is not a passing test: see VERIFICATION.md for completed run results.
 
-- [ ] `assembleDebug lintDebug` succeeds; APK installs on Android 7.0+ and a recent Android version.
-- [ ] Start with an empty URL: Generate/check shows validation, not a crash.
-- [ ] Invalid/unreachable server and non-JSON responses yield an actionable error and re-enable controls.
-- [ ] Backend missing ffmpeg/engine is not marked ready and does not produce captions.
-- [ ] Select MP4 from Downloads and from a document provider. Display/upload the real filename and valid extension, not `.bin`.
-- [ ] Select an MP3/WAV. Generate SRT/VTT successfully; requesting burned/muxed audio is rejected clearly.
-- [ ] Upload a large video: UI stays responsive and no full-file RAM allocation or duplicated temp video is needed.
-- [ ] Use a recording longer than the chunk setting; confirm timestamps remain on the full-film timeline across chunk boundaries.
-- [ ] Rotate while processing, background after upload acceptance, reopen/kill/relaunch after receiving a job ID; resume checking without duplicating the job.
-- [ ] Disconnect during polling; Retry resumes the same job. Upload interruption before receiving a job ID requires a fresh upload.
-- [ ] Tap a caption: playback begins at that timestamp, not the beginning. Play/pause/seek controls work.
-- [ ] CC toggles; captions also update on paused seeks and after background/resume without multiplying timer callbacks.
-- [ ] A long film uses recycled rows, not thousands of inflated views or oversized Binder extras.
-- [ ] Save SRT/VTT/JSON with the system picker into Downloads; open the files from another app and check UTF-8/timestamps.
-- [ ] Cancel the save dialog: no crash. Save again successfully.
-- [ ] Optional burned MP4 displays hard captions; optional MKV contains a subtitle track.
-- [ ] Change the input server after a result: existing result downloads/playback still use its original server.
-- [ ] Restart server: unknown job gives a clear error (job state is intentionally in-memory in this version).
-- [ ] Review Kurdish RTL interface, mixed-script captions and accessibility on a real screen.
+## Required manual phone acceptance
 
-## Distribution and privacy
+- [ ] Install on an actual ARM64 Android 8+ phone, and a recent Android version.
+- [ ] If an earlier debug APK has a different signing certificate, export important
+      data, uninstall it, then install this build. Do not confuse signature mismatch
+      with recognition failure.
+- [ ] Prepare Base/Tiny only after the download-size/mobile-data confirmation.
+- [ ] Interrupt a download, retry and check resumption; cancel promptly. Corrupt or
+      wrong-model imports fail integrity checking and never get marked ready.
+- [ ] Test manual `.bin` import when the model host is unavailable.
+- [ ] Enable airplane mode after a verified model is installed; generate, preview
+      and export captions without any server/account/Internet connection.
+- [ ] Choose MP4/AAC, MP3 and WAV documents from Downloads and a document provider.
+      Unsupported containers/codecs or missing audio produce an error, not sample text.
+- [ ] Test English/Arabic/Persian/Turkish with a reference transcript. Confirm same
+      language and no translation. Evaluate actual word errors and timings, including
+      every 29-second window boundary. Try Base versus Tiny.
+- [ ] Silence/music/noisy/quiet speech is never replaced by demonstration captions.
+      Review actual model hallucinations/errors; no universal accuracy guarantee.
+- [ ] A long recording stays responsive with bounded audio memory and recycled rows;
+      measure speed, RAM, heat and battery. Stop if the phone becomes too hot.
+- [ ] Notification/progress and Cancel work while backgrounded. Rotate, resume, lock
+      screen and deny notification permission on Android 13+; no crash or duplicate job.
+- [ ] Kill/restart the app mid-job: it reports interruption, not a fake completion or
+      silent automatic restart. It is acceptable to generate again; partial recognition
+      is not resumable in this version.
+- [ ] Completed captions reload on reopening. Tap-to-seek, play/pause, CC and paused
+      seeks work on the original local file. Revoked/deleted-source access fails clearly.
+- [ ] Save SRT/VTT/JSON with the document picker, cancel/save again, and open exported
+      UTF-8/timestamped files in another app.
+- [ ] Confirm no source-media HTTP requests, analytics or server configuration. A cloud
+      document provider may itself use the network, independently of this app.
+- [ ] Review Kurdish RTL UI, mixed-script captions and accessibility at large font sizes.
 
-- [ ] No private signing material or production credentials in the checkout/APK/logs.
-- [ ] Release signed with a private owner key, not the old public development key.
-- [ ] Users see that media is uploaded; HTTPS is used outside a trusted LAN.
-- [ ] Authentication, persistent job state, storage quotas and automatic deletion are implemented before public multi-user deployment.
+## Before production distribution
+
+Use a private owner release-signing key, not a random debug certificate or the previously
+exposed historical key. Review thermal/performance behavior on representative phones,
+Android version/foreground-service limits, model-host availability, storage management,
+privacy disclosures and model accuracy. See mobile/README.md for current limitations.
