@@ -177,8 +177,13 @@ public class MainActivity extends AppCompatActivity {
         if (requestCode == SAVE_FILE) { saveDownload(uri); return; }
         if (requestCode != PICK_FILE) return;
         pickedUri = uri;
-        try { getContentResolver().takePersistableUriPermission(uri,
-                data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION); } catch (SecurityException ignored) { }
+        if ((data.getFlags() & Intent.FLAG_GRANT_READ_URI_PERMISSION) != 0) {
+            try {
+                getContentResolver().takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            } catch (SecurityException ignored) {
+                // Some document providers grant access only for this session.
+            }
+        }
         String name = null;
         try (Cursor c = getContentResolver().query(uri, new String[]{OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (c != null && c.moveToFirst()) name = c.getString(0);
