@@ -20,7 +20,7 @@ for path in databases:
         args = entry.get('arguments') or shlex.split(entry['command'])
         levels = [a for a in args if re.fullmatch(r'-O[0-3sgz]|-Ofast', a)]
         if not levels or levels[-1] != '-O3':
-            raise SystemExit(f'::error::Unoptimized inference kernel: {path}: {source}: {levels}')
+            raise SystemExit(f'::error::Unoptimized inference kernel: {path}: {source}: {levels}; entry={entry}')
         abi = next((p for p in path.parts if p in ('arm64-v8a', 'x86_64')), 'unknown')
         checked.add((abi, source))
         print(f'::notice::OPTIMIZED_DEBUG_KERNEL {abi} {source}: {levels}')
