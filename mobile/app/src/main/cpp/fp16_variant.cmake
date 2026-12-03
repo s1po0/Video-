@@ -21,6 +21,12 @@ function(caption_clone_fp16 original)
             set_property(TARGET ${original}_fp16 PROPERTY ${property} "${value}")
         endif()
     endforeach()
+    # Upstream also uses directory-scoped definitions (_GNU_SOURCE, version,
+    # scheduler settings). Those are NOT included in target COMPILE_DEFINITIONS.
+    get_directory_property(directory_definitions DIRECTORY "${original_dir}" COMPILE_DEFINITIONS)
+    if(directory_definitions)
+        target_compile_definitions(${original}_fp16 PRIVATE ${directory_definitions})
+    endif()
     # Enable ONLY FP16, not dotprod/SVE/i8mm. The loader checks scalar AND SIMD FP16.
     target_compile_options(${original}_fp16 PRIVATE -O3 -march=armv8-a+fp16)
 endfunction()
