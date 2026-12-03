@@ -31,6 +31,8 @@ public class MainActivity extends AppCompatActivity {
     private SharedPreferences prefs;
     private ModelFiles models;
     private Spinner model, language;
+    private CheckBox preciseTiming;
+    private Button resume;
     private TextView status, filename, modelStatus, noCues;
     private Button generate, prepare, importModel, pick, cancel, play, reset, copyStatus;
     private ProgressBar progress;
@@ -65,6 +67,17 @@ public class MainActivity extends AppCompatActivity {
         importModel = findViewById(R.id.importModel); pick = findViewById(R.id.pickFile);
         cancel = findViewById(R.id.cancelJob); play = findViewById(R.id.playVideo);
         reset = findViewById(R.id.resetSession);
+        preciseTiming = findViewById(R.id.preciseTiming);
+        preciseTiming.setChecked(prefs.getBoolean("precise_timing", false));
+        resume = findViewById(R.id.resumeJob);
+        resume.setOnClickListener(v -> start(LocalCaptionService.RESUME, null));
+        findViewById(R.id.backgroundSettings).setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setTitle(R.string.background_settings).setMessage(R.string.background_notice)
+                .setPositiveButton(R.string.open_settings, (d, w) -> {
+                    try { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + getPackageName()))); }
+                    catch (RuntimeException e) { error(e.getMessage()); }
+                }).setNegativeButton(R.string.keep_session, null).show());
         progress = findViewById(R.id.progress); exports = findViewById(R.id.downloads);
         model = findViewById(R.id.model); language = findViewById(R.id.language);
         model.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
@@ -84,7 +97,11 @@ public class MainActivity extends AppCompatActivity {
         prepare.setOnClickListener(v -> confirm(LocalCaptionService.PREPARE, null));
         generate.setOnClickListener(v -> {
             if (picked == null) { error(getString(R.string.no_file)); return; }
-            confirm(LocalCaptionService.GENERATE, picked);
+            if (JobCheckpoint.exists(this)) {
+                new AlertDialog.Builder(this).setMessage(R.string.replace_checkpoint)
+                        .setPositiveButton(R.string.download_start, (d, w) -> confirm(LocalCaptionService.GENERATE, picked))
+                        .setNegativeButton(R.string.keep_session, null).show();
+            } else confirm(LocalCaptionService.GENERATE, picked);
         });
         cancel.setOnClickListener(v -> {
             startService(new Intent(this, LocalCaptionService.class).setAction(LocalCaptionService.CANCEL));
@@ -123,7 +140,8 @@ public class MainActivity extends AppCompatActivity {
     }
     private void start(String action, Uri uri) {
         if (LocalJobs.get().active() || starting || resetting) return;
-        prefs.edit().putInt("model", model.getSelectedItemPosition()).putInt("language", language.getSelectedItemPosition()).apply();
+        prefs.edit().putInt("model", model.getSelectedItemPosition()).putInt("language", language.getSelectedItemPosition())
+                .putBoolean("precise_timing", preciseTiming.isChecked()).apply();
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 && !prefs.getBoolean("notification_asked", false)) {
             prefs.edit().putBoolean("notification_asked", true).apply();
@@ -131,7 +149,7 @@ public class MainActivity extends AppCompatActivity {
         }
         Intent intent = new Intent(this, LocalCaptionService.class).setAction(action)
                 .putExtra("model", selectedModel()).putExtra("language", LANGUAGE_CODES[language.getSelectedItemPosition()])
-                .putExtra("name", pickedName).setData(uri);
+                .putExtra("name", pickedName).putExtra("precise", preciseTiming.isChecked()).setData(uri);
         try {
             starting = true;
             startVersion = LocalJobs.get().version;
@@ -168,7 +186,9 @@ public class MainActivity extends AppCompatActivity {
         boolean busy = state.active() || starting;
         generate.setEnabled(!busy); prepare.setEnabled(!busy); importModel.setEnabled(!busy);
         pick.setEnabled(!busy); model.setEnabled(!busy); language.setEnabled(!busy);
-        reset.setEnabled(!busy);
+        reset.setEnabled(!busy); preciseTiming.setEnabled(!busy);
+        resume.setVisibility(!busy && JobCheckpoint.exists(this) ? View.VISIBLE : View.GONE);
+        resume.setEnabled(!busy);
         copyStatus.setEnabled(true);
         copyStatus.setVisibility(state.stage.equals("idle") ? View.GONE : View.VISIBLE);
         cancel.setVisibility(state.active() ? View.VISIBLE : View.GONE); cancel.setEnabled(state.active());

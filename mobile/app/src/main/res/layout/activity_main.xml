@@ -32,6 +32,14 @@
         <Spinner android:id="@+id/language" android:layout_width="match_parent" android:layout_height="48dp" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/language_notice" android:textColor="@color/muted" android:textSize="12sp" />
+        <CheckBox android:id="@+id/preciseTiming" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/precise_timing" android:textColor="@color/text" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/speed_notice" android:textColor="@color/muted" android:textSize="12sp" />
+        <Button android:id="@+id/backgroundSettings" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/background_settings" />
+        <Button android:id="@+id/resumeJob" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/resume_job" android:visibility="gone" />
         <Button android:id="@+id/generate" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/generate" android:backgroundTint="@color/red_btn" android:textColor="#ffffff" android:layout_marginTop="16dp" />
         <com.google.android.material.button.MaterialButton android:id="@+id/resetSession"

@@ -19,6 +19,7 @@ final class LocalJobs {
     }
     private static volatile State state = new State("idle", 0, "", null, 0);
     private static AtomicFile journal;
+    private static long lastPersist;
     static synchronized void initialize(Context context) {
         if (journal != null) return;
         journal = new AtomicFile(new File(context.getFilesDir(), "local-job.json"));
@@ -27,7 +28,7 @@ final class LocalJobs {
             state = new State(json.getString("stage"), json.optInt("percent"), json.optString("detail"),
                     json.optString("result", null), 1);
             if (state.active()) publish("error", state.percent,
-                    "Processing was interrupted by Android or a restart. Your file is unchanged; tap Generate to retry.", null);
+                    "Processing was interrupted by Android or a restart. Your file is unchanged; tap Resume to continue from the last saved chunk.", null);
         } catch (Exception ignored) { }
     }
     static State get() { return state; }
@@ -37,9 +38,14 @@ final class LocalJobs {
         state = new State("idle", 0, "", null, state.version + 1);
     }
     static synchronized void publish(String stage, int percent, String detail, String result) {
-        if (stage.equals(state.stage) && stage.equals("transcribing")) percent = Math.max(percent, state.percent);
+        boolean progressOnly = stage.equals(state.stage) && stage.equals("transcribing");
+        if (progressOnly) percent = Math.max(percent, state.percent);
         state = new State(stage, percent, detail, result, state.version + 1);
         if (journal == null) return;
+        // The UI polls in-memory state. Do not fsync the main thread every second.
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (progressOnly && now - lastPersist < 15000) return;
+        lastPersist = now;
         FileOutputStream out = null;
         try {
             JSONObject json = new JSONObject().put("stage", stage).put("percent", percent).put("detail", detail);

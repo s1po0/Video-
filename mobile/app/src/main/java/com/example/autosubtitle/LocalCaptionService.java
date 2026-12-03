@@ -13,7 +13,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Foreground local-file processing with user cancellation, not an upload service. */
 public class LocalCaptionService extends Service {
-    static final String PREPARE = "prepare", GENERATE = "generate", IMPORT = "import", CANCEL = "cancel";
+    static final String PREPARE = "prepare", GENERATE = "generate", IMPORT = "import", RESUME = "resume", CANCEL = "cancel";
     private static final int NOTIFICATION = 40;
     private static final String CHANNEL = "local-captions";
     private final ExecutorService executor = Executors.newSingleThreadExecutor();
@@ -25,9 +25,15 @@ public class LocalCaptionService extends Service {
     private long engine;
     private ModelFiles models;
     private PowerManager.WakeLock wakeLock;
+    private long renewWakeAt;
     private final Runnable ticker = new Runnable() {
         @Override public void run() {
             if (!running) return;
+            // Renew a bounded lease while the job is alive, rather than losing CPU after six hours.
+            if (wakeLock != null && SystemClock.elapsedRealtime() >= renewWakeAt) {
+                wakeLock.acquire(10 * 60 * 1000L);
+                renewWakeAt = SystemClock.elapsedRealtime() + 5 * 60 * 1000L;
+            }
             LocalJobs.State state = LocalJobs.get();
             if (state.stage.equals("transcribing")) {
                 int nativePercent = 0;
@@ -56,14 +62,16 @@ public class LocalCaptionService extends Service {
         }
         if (running) return START_NOT_STICKY;
         String action = intent.getAction();
-        if (!Arrays.asList(PREPARE, GENERATE, IMPORT).contains(action)) { stopSelf(startId); return START_NOT_STICKY; }
+        if (!Arrays.asList(PREPARE, GENERATE, IMPORT, RESUME).contains(action)) { stopSelf(startId); return START_NOT_STICKY; }
         running = true; cancelled.set(false);
         LocalJobs.publish("preparing", 0, "", null);
         if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
         else startForeground(NOTIFICATION, notification());
         PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
         wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AutoSubtitle:LocalCaptions");
-        wakeLock.acquire(6 * 60 * 60 * 1000L);
+        wakeLock.setReferenceCounted(false);
+        wakeLock.acquire(10 * 60 * 1000L);
+        renewWakeAt = SystemClock.elapsedRealtime() + 5 * 60 * 1000L;
         main.post(ticker);
         executor.execute(() -> work(intent, startId));
         return START_NOT_STICKY;
@@ -72,20 +80,26 @@ public class LocalCaptionService extends Service {
     private void work(Intent intent, int startId) {
         String terminal = "error", detail = "Processing did not complete.", savedResult = null;
         try {
-            String model = intent.getStringExtra("model");
-            String language = intent.getStringExtra("language");
+            boolean generate = GENERATE.equals(intent.getAction()) || RESUME.equals(intent.getAction());
+            JobCheckpoint job = RESUME.equals(intent.getAction()) ? JobCheckpoint.read(this) :
+                    (generate ? new JobCheckpoint(intent.getData(), intent.getStringExtra("model"),
+                            intent.getStringExtra("language") == null ? "auto" : intent.getStringExtra("language"),
+                            intent.getStringExtra("name"), intent.getBooleanExtra("precise", false)) : null);
+            String model = job == null ? intent.getStringExtra("model") : job.model;
+            String language = job == null ? intent.getStringExtra("language") : job.language;
             if (language == null) language = "auto";
             if (!Arrays.asList("auto", "en", "ar", "fa", "tr", "de", "fr", "es", "it", "pt", "ru", "zh", "ja", "ko").contains(language))
                 throw new IllegalArgumentException("Unsupported spoken language. Stock Whisper does not support Kurdish.");
+            if (job != null && !RESUME.equals(intent.getAction())) job.save(this);
             Uri imported = IMPORT.equals(intent.getAction()) ? intent.getData() : null;
             File file = models.prepare(model, imported, cancelled::get,
                     (stage, pct) -> LocalJobs.publish(stage, pct, model, null));
             check();
-            if (!GENERATE.equals(intent.getAction())) {
+            if (!generate) {
                 terminal = "done"; detail = getString(R.string.model_ready);
                 return;
             }
-            Uri media = intent.getData();
+            Uri media = job.media;
             if (media == null) throw new IllegalArgumentException("Choose a video or audio file first.");
             LocalJobs.publish("loading", 0, model, null);
             ActivityManager.MemoryInfo memory = new ActivityManager.MemoryInfo();
@@ -96,28 +110,42 @@ public class LocalCaptionService extends Service {
             long loaded = WhisperBridge.open(file.getAbsolutePath());
             synchronized (engineLock) { engine = loaded; }
             check();
-            CaptionFiles.Collector collector = new CaptionFiles.Collector();
+            CaptionFiles.Collector collector = job.collector;
             final String[] selectedLanguage = {language};
-            duration = 0; offset = 0;
+            duration = job.duration; offset = job.nextSeconds;
             LocalJobs.publish("decoding", 0, model, null);
-            AudioDecoder.decode(this, media, cancelled::get, seconds -> duration = seconds, (samples, start, last) -> {
+            final long started = SystemClock.elapsedRealtime();
+            final double resumedAt = job.nextSeconds;
+            if (!job.completed) AudioDecoder.decode(this, media, job.nextSeconds, cancelled::get,
+                    seconds -> { duration = seconds; job.duration = seconds; }, (samples, start, last) -> {
                 check(); offset = start; span = samples.length / 16000.0;
                 // Digital silence must not become sample text or hallucinated filler.
                 double energy = 0;
                 for (float sample : samples) energy += sample * sample;
-                if (Math.sqrt(energy / samples.length) < .00001) return;
-                LocalJobs.publish("transcribing", duration > 0 ? (int) Math.min(99, start * 100 / duration) : -1, model, null);
-                int threads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1));
-                WhisperBridge.Segment[] result = WhisperBridge.transcribe(loaded, samples, selectedLanguage[0], threads);
-                check();
-                if (result.length > 0 && selectedLanguage[0].equals("auto")) selectedLanguage[0] = WhisperBridge.language(loaded);
-                collector.append(result, start, span);
+                if (Math.sqrt(energy / samples.length) >= .00001) {
+                    LocalJobs.publish("transcribing", duration > 0 ? (int) Math.min(99, start * 100 / duration) : -1, model, null);
+                    int threads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1));
+                    WhisperBridge.Segment[] result = WhisperBridge.transcribeConfigured(loaded, samples, selectedLanguage[0], threads, job.precise);
+                    check();
+                    if (result.length > 0 && selectedLanguage[0].equals("auto")) selectedLanguage[0] = WhisperBridge.language(loaded);
+                    collector.append(result, start, span);
+                }
+                job.language = selectedLanguage[0];
+                job.nextSeconds = start + span - (last ? 0 : PcmWindow.OVERLAP / (double) PcmWindow.RATE);
+                job.completed = last;
+                job.save(this);
+                double elapsed = (SystemClock.elapsedRealtime() - started) / 1000.0;
+                double processed = job.nextSeconds - resumedAt;
+                String timing = processed > 0 ? String.format(java.util.Locale.ROOT,
+                        "%s · RTF %.2f · ETA ~%d min", model, elapsed / processed,
+                        Math.round(Math.max(0, duration - job.nextSeconds) * elapsed / processed / 60)) : model;
+                LocalJobs.publish("transcribing", duration > 0 ? (int) Math.min(99, job.nextSeconds * 100 / duration) : -1, timing, null);
             });
             check();
             LocalJobs.publish("saving", 99, "", null);
-            String name = intent.getStringExtra("name");
-            String result = CaptionFiles.save(this, collector.cues, media, name == null ? "video" : name, model, selectedLanguage[0]);
+            String result = CaptionFiles.save(this, collector.cues, media, job.name, model, selectedLanguage[0]);
             getSharedPreferences("local_captions", MODE_PRIVATE).edit().putString("last_result", result).apply();
+            JobCheckpoint.clear(this);
             terminal = "done"; savedResult = result;
             detail = collector.cues.isEmpty() ? getString(R.string.no_speech) : getString(R.string.done);
         } catch (Exception | LinkageError e) {

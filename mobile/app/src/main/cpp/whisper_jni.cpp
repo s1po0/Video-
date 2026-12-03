@@ -51,8 +51,8 @@ Java_com_example_autosubtitle_WhisperBridge_close(JNIEnv *, jclass, jlong handle
     if (engine) { whisper_free(engine->ctx); delete engine; }
 }
 extern "C" JNIEXPORT jobjectArray JNICALL
-Java_com_example_autosubtitle_WhisperBridge_transcribe(JNIEnv * env, jclass, jlong handle,
-        jfloatArray audio, jstring language, jint threads) {
+Java_com_example_autosubtitle_WhisperBridge_transcribeConfigured(JNIEnv * env, jclass, jlong handle,
+        jfloatArray audio, jstring language, jint threads, jboolean precise) {
     auto * engine = reinterpret_cast<Engine *>(handle);
     if (!engine || !audio || !language) { error(env, "Invalid speech engine input."); return nullptr; }
     const char * lang = env->GetStringUTFChars(language, nullptr);
@@ -66,9 +66,13 @@ Java_com_example_autosubtitle_WhisperBridge_transcribe(JNIEnv * env, jclass, jlo
     params.language = lang;
     params.no_context = true;
     params.no_timestamps = false;
-    params.token_timestamps = true;
-    params.split_on_word = true;
-    params.max_len = 42;
+    params.token_timestamps = precise;
+    params.split_on_word = precise;
+    params.max_len = precise ? 42 : 0;
+    params.greedy.best_of = 1;
+    // Fast mode avoids repeated temperature fallbacks on difficult/noisy segments.
+    // It trades recovery quality and token timing for less compute; never translates.
+    params.temperature_inc = precise ? 0.2f : 0.0f;
     params.print_progress = params.print_realtime = params.print_timestamps = false;
     params.print_special = false;
     params.suppress_nst = true;

@@ -45,4 +45,11 @@
     <string name="resetting">پاککردنەوەی ژێرنووس و ئەنجامەکان…</string>
     <string name="copy_status">کۆپیکردنی پەیام</string>
     <string name="status_copied">پەیامەکە کۆپی کرا.</string>
+    <string name="precise_timing">وردی زیاتر: کاتی وشەکان و دووبارە هەوڵدانەوە (هێواشتر)</string>
+    <string name="speed_notice">باری خێرا بە بنەڕەت چالاکە: کاتی ڕستەکان بەکار دێت؛ ڕەنگە وردی دەق و کات کەمتر بێت. RTF = کاتی کار ÷ درێژی دەنگ؛ کەمتر خێراترە. ETA تەنها خەمڵاندنە. فیلمی درێژ لەسەر CPUی مۆبایل لە چەند چرکەدا تەواو نابێت.</string>
+    <string name="background_settings">ڕێکخستنی کارکردن لە پاشبنەما / باتری</string>
+    <string name="background_notice">دەتوانیت بگەڕێیتە سەر شاشەی سەرەکی؛ کارەکە بە ئاگادارکردنەوە بەردەوام دەبێت. لە ڕێکخستنەکانی ئەم ئەپە: Battery → Unrestricted و، ئەگەر هەبوو، Allow background activity / Auto-start چالاک بکە. ئاگادارکردنەوەکانیش ڕێگەپێدراو بن. هەندێک مۆبایل هەر لەوانەیە کارەکە بوەستێنن. دوای Force stop یان کوژانەوە، ئەپ بکەرەوە و بەردەوامکردنەوە هەڵبژێرە؛ هەر بەشێکی تەواوبوو پاشەکەوت دەکرێت.</string>
+    <string name="open_settings">کردنەوەی ڕێکخستنەکان</string>
+    <string name="resume_job">بەردەوامکردنەوە / Resume</string>
+    <string name="replace_checkpoint">کارێکی پاشەکەوتکراو هەیە. دەستپێکردنی کارێکی نوێ شوێنی دەگرێتەوە. بەردەوام بین؟</string>
 </resources>

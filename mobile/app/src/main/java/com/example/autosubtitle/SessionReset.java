@@ -15,6 +15,7 @@ final class SessionReset {
                     .remove("export_id").remove("export_extension").commit();
             if (!saved) throw new IOException("Cannot save reset settings. Please free storage and try again.");
             LocalJobs.reset();
+            JobCheckpoint.clear(context);
             remove(new File(context.getFilesDir(), "results"));
         }
     }

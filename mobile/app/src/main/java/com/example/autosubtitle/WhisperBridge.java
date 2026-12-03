@@ -14,5 +14,8 @@ final class WhisperBridge {
     static native void cancel();
     static native int progress(long handle);
     static native String language(long handle);
-    static native Segment[] transcribe(long handle, float[] samples, String language, int threads);
+    static Segment[] transcribe(long handle, float[] samples, String language, int threads) {
+        return transcribeConfigured(handle, samples, language, threads, true);
+    }
+    static native Segment[] transcribeConfigured(long handle, float[] samples, String language, int threads, boolean precise);
 }

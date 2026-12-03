@@ -1,7 +1,12 @@
 cmake_minimum_required(VERSION 3.22)
 project(autosubtitle LANGUAGES C CXX)
 set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+# Gradle cppFlags does not optimize ggml's C kernels in Debug builds.
+# Keep installable debug APKs debuggable, but optimize ALL inference code.
+set(CMAKE_C_FLAGS_DEBUG "-O3 -g -DNDEBUG" CACHE STRING "Optimized C debug kernels" FORCE)
+set(CMAKE_CXX_FLAGS_DEBUG "-O3 -g -DNDEBUG" CACHE STRING "Optimized C++ debug kernels" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
 set(WHISPER_BUILD_TESTS OFF CACHE BOOL "" FORCE)
 set(WHISPER_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)

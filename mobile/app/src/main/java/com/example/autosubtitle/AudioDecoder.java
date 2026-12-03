@@ -18,6 +18,10 @@ final class AudioDecoder {
     interface Duration { void found(double seconds); }
     static void decode(Context context, Uri uri, BooleanSupplier cancelled, Duration duration,
                        PcmWindow.Consumer consumer) throws Exception {
+        decode(context, uri, 0, cancelled, duration, consumer);
+    }
+    static void decode(Context context, Uri uri, double resumeSeconds, BooleanSupplier cancelled,
+                       Duration duration, PcmWindow.Consumer consumer) throws Exception {
         MediaExtractor extractor = new MediaExtractor();
         MediaCodec codec = null;
         boolean codecStarted = false;
@@ -33,6 +37,7 @@ final class AudioDecoder {
             }
             if (format == null) throw new IOException("No audio track found in this file.");
             duration.found(format.containsKey(MediaFormat.KEY_DURATION) ? format.getLong(MediaFormat.KEY_DURATION) / 1e6 : 0);
+            if (resumeSeconds > 0) extractor.seekTo((long) (resumeSeconds * 1e6), MediaExtractor.SEEK_TO_PREVIOUS_SYNC);
             format.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT);
             codec = MediaCodec.createDecoderByType(format.getString(MediaFormat.KEY_MIME));
             codec.configure(format, null, null, 0);
@@ -78,13 +83,18 @@ final class AudioDecoder {
                         ByteBuffer output = codec.getOutputBuffer(index);
                         if (info.size > 0 && (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0) {
                             if (output == null || channels < 1 || channels > 32) throw new IOException("Invalid decoded audio.");
-                            if (!configured) { window.configure(rate, info.presentationTimeUs / 1e6); configured = true; }
                             output.position(info.offset); output.limit(info.offset + info.size);
                             output.order(ByteOrder.LITTLE_ENDIAN);
                             int bytes = encoding == AudioFormat.ENCODING_PCM_FLOAT ? 4 : 2;
                             if (encoding != AudioFormat.ENCODING_PCM_FLOAT && encoding != AudioFormat.ENCODING_PCM_16BIT)
                                 throw new IOException("Unsupported decoder PCM format.");
+                            int frame = 0;
                             while (output.remaining() >= channels * bytes) {
+                                double time = info.presentationTimeUs / 1e6 + frame++ / (double) rate;
+                                if (time + 0.5 / rate < resumeSeconds) {
+                                    output.position(output.position() + channels * bytes); continue;
+                                }
+                                if (!configured) { window.configure(rate, time); configured = true; }
                                 float mono = 0;
                                 for (int c = 0; c < channels; c++) mono += bytes == 4 ? output.getFloat() : output.getShort() / 32768f;
                                 window.add(mono / channels);
