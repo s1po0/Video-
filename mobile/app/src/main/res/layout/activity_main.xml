@@ -36,6 +36,8 @@
             android:text="@string/precise_timing" android:textColor="@color/text" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/speed_notice" android:textColor="@color/muted" android:textSize="12sp" />
+        <Button android:id="@+id/copyPerformance" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/copy_performance" />
         <Button android:id="@+id/backgroundSettings" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/background_settings" />
         <Button android:id="@+id/resumeJob" android:layout_width="match_parent" android:layout_height="wrap_content"

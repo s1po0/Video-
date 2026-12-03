@@ -12,7 +12,7 @@ final class SessionReset {
             if (LocalJobs.get().active()) throw new IllegalStateException("Stop processing before resetting.");
             SharedPreferences prefs = context.getSharedPreferences("local_captions", Context.MODE_PRIVATE);
             boolean saved = prefs.edit().remove("last_result").remove("media").remove("name")
-                    .remove("export_id").remove("export_extension").commit();
+                    .remove("export_id").remove("export_extension").remove("last_performance").commit();
             if (!saved) throw new IOException("Cannot save reset settings. Please free storage and try again.");
             LocalJobs.reset();
             JobCheckpoint.clear(context);

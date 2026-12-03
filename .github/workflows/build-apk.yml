@@ -141,3 +141,47 @@ jobs:
         with:
           name: local-recognition-device-test-api-${{ matrix.api-level }}
           path: .ci/device-test.log
+
+  arm-native-benchmark:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Download pinned real speech fixture and verified Tiny
+        run: |
+          mkdir -p .ci
+          curl --fail --location --retry 3 https://github.com/ggml-org/whisper.cpp/raw/2eeeba56e9edd762b4b38467bab96c2517163158/samples/jfk.wav -o .ci/jfk.wav
+          curl --fail --location --retry 3 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.bin?download=true' -o .ci/ggml-tiny.bin
+          echo 'bd577a113a864445d4c299885e0cb97d4ba92b5f  .ci/ggml-tiny.bin' | sha1sum --check
+          curl --fail --location --retry 3 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin?download=true' -o .ci/ggml-base.bin
+          echo '465707469ff3a37a2b9b8d8f89f2f99de7299dac  .ci/ggml-base.bin' | sha1sum --check
+      - name: Build the production JNI libraries on native ARM64
+        run: |
+          set -o pipefail
+          cmake -S mobile/app/src/main/cpp -B .ci/arm -DCAPTION_HOST_VALIDATION=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ 2>&1 | tee .ci/configure.log
+          cmake --build .ci/arm --parallel 2 2>&1 | tee .ci/compile.log
+          javac -d .ci/classes mobile/app/src/main/java/com/example/autosubtitle/{NativeCpu,WhisperBridge}.java mobile/bench/NativeBench.java
+      - name: Compare portable and FP16 with the same real model and audio
+        run: |
+          set -o pipefail
+          for MODEL in tiny base; do
+            java -Djava.library.path=.ci/arm -Dautosubtitle.portable=true -cp .ci/classes com.example.autosubtitle.NativeBench .ci/ggml-$MODEL.bin .ci/jfk.wav .ci/$MODEL-portable.txt 2>&1 | tee .ci/$MODEL-portable.log
+            java -Djava.library.path=.ci/arm -cp .ci/classes com.example.autosubtitle.NativeBench .ci/ggml-$MODEL.bin .ci/jfk.wav .ci/$MODEL-fp16.txt 2>&1 | tee .ci/$MODEL-fp16.log
+          done
+          cat .ci/*-portable.txt .ci/*-fp16.txt | grep '^ARM_BENCH' | while IFS= read -r line; do echo "::notice::$line (ARM server, NOT a phone benchmark)"; done
+      - name: Surface failures without relying on external log downloads
+        if: failure()
+        run: |
+          grep -Ei 'error:|Error|Exception|not found|FAILED|Assertion' .ci/*.log | head -20 | while IFS= read -r line; do echo "::error::$line"; done
+      - name: Upload ARM benchmark evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: arm-native-benchmark
+          path: |
+            .ci/*.txt
+            .ci/*.log

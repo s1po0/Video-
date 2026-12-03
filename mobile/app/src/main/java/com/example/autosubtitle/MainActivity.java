@@ -62,6 +62,15 @@ public class MainActivity extends AppCompatActivity {
             StatusText.copy(this, status.getText());
             Toast.makeText(this, R.string.status_copied, Toast.LENGTH_SHORT).show();
         });
+        findViewById(R.id.copyPerformance).setOnClickListener(v -> {
+            String report = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
+                    + " · Android " + android.os.Build.VERSION.RELEASE
+                    + " · " + java.util.Arrays.toString(android.os.Build.SUPPORTED_ABIS)
+                    + "\n" + prefs.getString("last_performance", "No completed timing yet.")
+                    + "\n" + status.getText();
+            StatusText.copy(this, report);
+            Toast.makeText(this, R.string.status_copied, Toast.LENGTH_SHORT).show();
+        });
         modelStatus = findViewById(R.id.modelStatus); noCues = findViewById(R.id.noCues);
         generate = findViewById(R.id.generate); prepare = findViewById(R.id.prepareModel);
         importModel = findViewById(R.id.importModel); pick = findViewById(R.id.pickFile);

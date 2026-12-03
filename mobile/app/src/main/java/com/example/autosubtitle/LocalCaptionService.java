@@ -116,7 +116,8 @@ public class LocalCaptionService extends Service {
             LocalJobs.publish("decoding", 0, model, null);
             final long started = SystemClock.elapsedRealtime();
             final double resumedAt = job.nextSeconds;
-            final String[] liveDetail = {model};
+            final String engineDetail = model + " · " + WhisperBridge.BACKEND;
+            final String[] liveDetail = {engineDetail};
             if (!job.completed) AudioDecoder.decode(this, media, job.nextSeconds, cancelled::get,
                     seconds -> { duration = seconds; job.duration = seconds; }, (samples, start, last) -> {
                 check(); offset = start; span = samples.length / 16000.0;
@@ -138,8 +139,8 @@ public class LocalCaptionService extends Service {
                 double elapsed = (SystemClock.elapsedRealtime() - started) / 1000.0;
                 double processed = job.nextSeconds - resumedAt;
                 String timing = processed > 0 ? String.format(java.util.Locale.ROOT,
-                        "%s · RTF %.2f · ETA ~%d min", model, elapsed / processed,
-                        Math.round(Math.max(0, duration - job.nextSeconds) * elapsed / processed / 60)) : model;
+                        "%s · RTF %.2f · ETA ~%d min", engineDetail, elapsed / processed,
+                        Math.round(Math.max(0, duration - job.nextSeconds) * elapsed / processed / 60)) : engineDetail;
                 liveDetail[0] = timing;
                 LocalJobs.publish("transcribing", duration > 0 ? (int) Math.min(99, job.nextSeconds * 100 / duration) : -1, timing, null);
             });
@@ -151,7 +152,12 @@ public class LocalCaptionService extends Service {
                 throw new java.io.IOException("Cannot save result settings. Free storage and tap Resume.");
             JobCheckpoint.clear(this);
             terminal = "done"; savedResult = result;
-            detail = collector.cues.isEmpty() ? getString(R.string.no_speech) : getString(R.string.done);
+            double seconds = (SystemClock.elapsedRealtime() - started) / 1000.0;
+            double audioSeconds = Math.max(0, duration - resumedAt);
+            String metrics = String.format(java.util.Locale.ROOT, "%s · %.1f s / %.1f s audio · RTF %.2f",
+                    engineDetail, seconds, audioSeconds, audioSeconds > 0 ? seconds / audioSeconds : 0);
+            getSharedPreferences("local_captions", MODE_PRIVATE).edit().putString("last_performance", metrics).apply();
+            detail = (collector.cues.isEmpty() ? getString(R.string.no_speech) : getString(R.string.done)) + "\n" + metrics;
         } catch (Exception | LinkageError e) {
             boolean stopped = cancelled.get() || e instanceof CancellationException;
             terminal = stopped ? "cancelled" : "error";

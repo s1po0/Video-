@@ -2,7 +2,21 @@ package com.example.autosubtitle;
 
 /** Single-worker JNI API; close only after transcribe returns. Cancellation has no handle race. */
 final class WhisperBridge {
-    static { System.loadLibrary("caption_whisper"); }
+    static final String BACKEND;
+    static {
+        String selected = NativeCpu.libraryName(Boolean.getBoolean("autosubtitle.portable"), NativeCpu.capabilities());
+        String description;
+        try {
+            System.loadLibrary(selected);
+            description = selected.endsWith("_fp16") ? "ARM NEON FP16" : "portable CPU";
+        } catch (UnsatisfiedLinkError e) {
+            if (!selected.endsWith("_fp16")) throw e;
+            System.loadLibrary("caption_whisper");
+            description = "portable CPU (FP16 library unavailable)";
+        }
+        BACKEND = description;
+    }
+    static native String systemInfo();
     static final class Segment {
         final double start, end;
         final String text;

@@ -70,9 +70,10 @@ Java_com_example_autosubtitle_WhisperBridge_transcribeConfigured(JNIEnv * env, j
     params.split_on_word = precise;
     params.max_len = precise ? 42 : 0;
     params.greedy.best_of = 1;
-    // Fast mode avoids repeated temperature fallbacks on difficult/noisy segments.
-    // It trades recovery quality and token timing for less compute; never translates.
-    params.temperature_inc = precise ? 0.2f : 0.0f;
+    // Keep upstream quality-recovery fallback in BOTH modes. Disabling it in
+    // v3.3's fast profile could return bad text on difficult film dialogue.
+    // Speed now comes from FP16 kernels / omitting token alignment, not that tradeoff.
+    params.temperature_inc = 0.2f;
     params.print_progress = params.print_realtime = params.print_timestamps = false;
     params.print_special = false;
     params.suppress_nst = true;
@@ -110,4 +111,9 @@ Java_com_example_autosubtitle_WhisperBridge_language(JNIEnv * env, jclass, jlong
     auto * engine = reinterpret_cast<Engine *>(handle);
     const char * code = whisper_lang_str(whisper_full_lang_id(engine->ctx));
     return env->NewStringUTF(code ? code : "auto");
+}
+
+extern "C" JNIEXPORT jstring JNICALL
+Java_com_example_autosubtitle_WhisperBridge_systemInfo(JNIEnv * env, jclass) {
+    return utf8(env, whisper_print_system_info());
 }
