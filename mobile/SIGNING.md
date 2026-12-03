@@ -45,6 +45,14 @@ Passwords are environment inputs, not command-line literals. Temporary private
 files have restrictive permissions and are removed by an exit trap; no private
 files are uploaded. Jobs run on disposable hosted runners, not self-hosted hosts.
 
+The certificate was bootstrapped from the owner-provided repository secrets in
+successful run `47165040412` (not independently compared to a local owner backup).
+It is now pinned to public SHA-256:
+
+```text
+734e8b30abe1a763c7634d22fc5fdde3028b711ca7bee4195a438d7dfbbf9541
+```
+
 For the first successful signing only, `ALLOW_FIRST_SIGNING: 'true'` authorizes
 bootstrapping without a pin. The helper publishes only the **public** SHA-256
 certificate fingerprint in a notice and `certificate-sha256.txt`. Verify that

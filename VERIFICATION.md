@@ -1,3 +1,35 @@
+# Persistent signing verification — 3.5.1 (versionCode 10)
+
+Source `4988b30720020ca12ff8759c1d44c298923d2366`, same application ID and
+v3.5 caption engine. [Run 47165040412](https://github.com/s1po0/Video-/actions/runs/47165040412):
+**all six jobs passed**: build, ARM native benchmark, offline API29, offline API35,
+owner signing, release reinstall/data-preservation smoke.
+
+- [Stable signed APK ZIP](https://github.com/s1po0/Video-/actions/runs/47165040412/artifacts/15755367875):
+  `autosubtitle-signed-apk`, `autosubtitle-release.apk`, 6,790,605 bytes compressed.
+  Use this instead of the development debug APK for persistent updates.
+- Signing job `144467729754` used `KS_KEYSTORE_B64` and `KS_PASSWORD`, inferred the
+  single private-key entry/type, and passed actual Android `apksigner` verification.
+  No replacement/debug key was generated. The historical exposed key is rejected.
+- Observed public certificate SHA-256 (pinned after bootstrap):
+  `734e8b30abe1a763c7634d22fc5fdde3028b711ca7bee4195a438d7dfbbf9541`.
+  This was trusted from the owner-configured secrets, not independently compared
+  with a local owner backup. Pin changes must never silently authorize a new key.
+- API35 release job `144468161158`: actual signed APK installed/launched, then
+  reinstalled using `adb install -r`; an app-specific file and granted notification
+  permission survived. [Evidence](https://github.com/s1po0/Video-/actions/runs/47165040412/artifacts/15756047913).
+  This is same-version reinstall coverage, not a future-version or physical S23 test.
+- API29 `144465555672` and API35 `144465555845`: real-model offline tests passed.
+- Backend [run 47165040355](https://github.com/s1po0/Video-/actions/runs/47165040355): success.
+- Local public-policy tests including fake-tool wrapper cleanup on success/failure:
+  **64 passed, 1 skipped**; `bash -n` and `git diff --check` passed.
+- Old debug installations may still need a **one-time uninstall** to switch keys.
+  Export important results before that; no claim of recovering their old private key.
+
+The following record is the earlier v3.5 engine verification, not the new signing channel.
+
+---
+
 # Verification record — 2026-12-03 — standalone Android 3.5 Turbo
 
 Verified app source: `a5a8c7381b4b4b37c01caa8229a496ab8be6e874`, branch

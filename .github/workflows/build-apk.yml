@@ -234,8 +234,8 @@ jobs:
         env:
           KS_KEYSTORE_B64: ${{ secrets.KS_KEYSTORE_B64 }}
           KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
-          # Turn off after the first successful signing certificate has been pinned.
-          ALLOW_FIRST_SIGNING: 'true'
+          # Owner certificate pinned after the first verified signing run.
+          ALLOW_FIRST_SIGNING: 'false'
         run: bash mobile/scripts/sign_release.sh unsigned/app-release-unsigned.apk signed
       - name: Upload stable owner-signed APK (use this for future updates)
         uses: actions/upload-artifact@v4
