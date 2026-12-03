@@ -6,7 +6,6 @@ import android.content.pm.ServiceInfo;
 import android.net.Uri;
 import android.os.*;
 import androidx.core.app.NotificationCompat;
-import androidx.core.app.ServiceCompat;
 import java.io.File;
 import java.util.Arrays;
 import java.util.concurrent.*;
@@ -60,8 +59,8 @@ public class LocalCaptionService extends Service {
         if (!Arrays.asList(PREPARE, GENERATE, IMPORT).contains(action)) { stopSelf(startId); return START_NOT_STICKY; }
         running = true; cancelled.set(false);
         LocalJobs.publish("preparing", 0, "", null);
-        ServiceCompat.startForeground(this, NOTIFICATION, notification(),
-                Build.VERSION.SDK_INT >= 29 ? ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC : 0);
+        if (Build.VERSION.SDK_INT >= 29) startForeground(NOTIFICATION, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        else startForeground(NOTIFICATION, notification());
         PowerManager power = (PowerManager) getSystemService(POWER_SERVICE);
         wakeLock = power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "AutoSubtitle:LocalCaptions");
         wakeLock.acquire(6 * 60 * 60 * 1000L);
@@ -71,6 +70,7 @@ public class LocalCaptionService extends Service {
     }
     private void check() { if (cancelled.get()) throw new CancellationException("Cancelled"); }
     private void work(Intent intent, int startId) {
+        String terminal = "error", detail = "Processing did not complete.", savedResult = null;
         try {
             String model = intent.getStringExtra("model");
             String language = intent.getStringExtra("language");
@@ -82,7 +82,7 @@ public class LocalCaptionService extends Service {
                     (stage, pct) -> LocalJobs.publish(stage, pct, model, null));
             check();
             if (!GENERATE.equals(intent.getAction())) {
-                LocalJobs.publish("done", 100, getString(R.string.model_ready), null);
+                terminal = "done"; detail = getString(R.string.model_ready);
                 return;
             }
             Uri media = intent.getData();
@@ -118,18 +118,21 @@ public class LocalCaptionService extends Service {
             String name = intent.getStringExtra("name");
             String result = CaptionFiles.save(this, collector.cues, media, name == null ? "video" : name, model, selectedLanguage[0]);
             getSharedPreferences("local_captions", MODE_PRIVATE).edit().putString("last_result", result).apply();
-            LocalJobs.publish("done", 100, collector.cues.isEmpty() ? getString(R.string.no_speech) : getString(R.string.done), result);
+            terminal = "done"; savedResult = result;
+            detail = collector.cues.isEmpty() ? getString(R.string.no_speech) : getString(R.string.done);
         } catch (Exception | LinkageError e) {
             boolean stopped = cancelled.get() || e instanceof CancellationException;
-            LocalJobs.publish(stopped ? "cancelled" : "error", 0,
-                    stopped ? getString(R.string.cancelled) : (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage()), null);
+            terminal = stopped ? "cancelled" : "error";
+            detail = stopped ? getString(R.string.cancelled) : (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage());
         } finally {
             synchronized (engineLock) { if (engine != 0) { WhisperBridge.close(engine); engine = 0; } }
-            running = false;
+            final String finalStage = terminal, finalDetail = detail, finalResult = savedResult;
             main.post(() -> {
                 main.removeCallbacks(ticker);
                 if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
                 stopForeground(STOP_FOREGROUND_REMOVE);
+                running = false;
+                LocalJobs.publish(finalStage, finalStage.equals("done") ? 100 : 0, finalDetail, finalResult);
                 stopSelf(startId);
             });
         }

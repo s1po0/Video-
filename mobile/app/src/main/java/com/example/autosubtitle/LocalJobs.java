@@ -32,6 +32,7 @@ final class LocalJobs {
     }
     static State get() { return state; }
     static synchronized void publish(String stage, int percent, String detail, String result) {
+        if (stage.equals(state.stage) && stage.equals("transcribing")) percent = Math.max(percent, state.percent);
         state = new State(stage, percent, detail, result, state.version + 1);
         if (journal == null) return;
         FileOutputStream out = null;
