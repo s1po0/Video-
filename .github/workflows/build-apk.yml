@@ -17,19 +17,39 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
+      - name: Use the hosted Android SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          test -d "$SDK" || { echo "::error::Hosted Android SDK not found: $SDK"; exit 1; }
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" "platforms;android-34" "build-tools;34.0.0" > sdk-setup.log 2>&1 || {
+            tail -20 sdk-setup.log | while IFS= read -r line; do echo "::error::$line"; done
+            exit 1
+          }
       - name: Build installable debug APK and lint
         working-directory: mobile
         run: |
           chmod +x gradlew
-          ./gradlew assembleDebug lintDebug assembleRelease --no-daemon --stacktrace
+          set +e
+          ./gradlew assembleDebug lintDebug assembleRelease --no-daemon --stacktrace > build.log 2>&1
+          STATUS=$?
+          cat build.log
+          if [ "$STATUS" -ne 0 ]; then
+            grep -E 'error:|Error:|What went wrong|Execution failed|Could not|not found' build.log | head -20 | while IFS= read -r line; do
+              echo "::error::$line"
+            done
+            exit "$STATUS"
+          fi
       - name: Upload installable test APK
         uses: actions/upload-artifact@v4
         with:
