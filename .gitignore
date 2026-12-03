@@ -27,3 +27,11 @@ mobile/.idea/
 mobile/signing.properties
 mobile/keystore/mykeystore.p12
 mobile/keystore/mykeystore.b64
+
+# Signing keys must never be committed, including generated helper files.
+*.p12
+*.keystore
+*.jks
+mobile/keystore/*.pem
+mobile/keystore/*.b64
+mobile/keystore/*.sha256

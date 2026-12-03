@@ -1,103 +1,117 @@
-# Auto Subtitle: سەبەتایتی خۆکار
+# Auto Subtitle · ژێرنووسی خۆکار
 
-دروستکەری سەبەتایتی خۆکار بە شێوازی **YouTube Auto Captions**: دەنگی ڤیدیۆ دەگۆڕێت بۆ سەبەتایت بە بەکارهێنانی **OpenAI Whisper AI** (پشتیوانی لە ٩٩ زمان، لەوانە **کوردی سۆرانی**).
+ئەپی **ئەندرۆید** بۆ گۆڕینی قسەکانی ڤیدیۆ/دەنگ بۆ ژێرنووس بە **هەمان زمانی قسەکان**، بێ وەرگێڕان. ڕووکارەکە بە کوردیی سۆرانییە.
 
-A YouTube-style auto caption generator: turns video/audio speech into SRT/VTT subtitles using Whisper AI (99 languages, incl. Kurdish Sorani).
+**گرنگ:** ڕووکاری کوردی بە واتای دەنگ‌ناسینی کوردی نییە. مۆدێلە ئاساییەکانی Whisper کۆدەکانی `ckb` / `kmr` / `ku` پشتگیری ناکەن. خۆکار (Auto) ئەمە چارەسەر ناکات؛ ئەم وەشانە بەڵێنی ژێرنووسی سۆرانی نادات. بۆ ئەوە پێویستە مۆدێلێکی تایبەتی تێکەڵ و تاقی بکرێتەوە.
 
-## چۆن کار دەکات؟ / How it works
+## Architecture
 
-1. دەنگی ڤیدیۆ دەردەهێنرێت (ffmpeg)
-2. دەق لە دەنگ دروست دەکرێت بە Whisper AI
-3. سەبەتایتەکان بە ستایلی یوتیوب ڕێکدەخرێن (٢ دێڕ، ٤٢ پیت/دێڕ، ١–٧ چرکە)
-4. فایلەکانی SRT / VTT / JSON دروست دەبن: یان دەسووتێنرێنە ناو ڤیدیۆکە
-
-## دامەزراندن / Install
-
-```bash
-pip install -r requirements.txt     # Flask + faster-whisper
-sudo apt install ffmpeg             # Ubuntu/Debian (or: brew install ffmpeg)
+```text
+Android: choose file → upload to your server → job progress
+Server: ffmpeg → Whisper task=transcribe → timed captions → SRT / VTT / JSON
+Android: preview + CC + tap-to-seek → save using the system file picker
 ```
 
-## بەکارهێنان: CLI
+This version is **not an offline/on-device recognizer**. The Android app needs a reachable server with Python, ffmpeg and a speech model. No API key or paid transcription account is required for these local Whisper engines. Recognition speed and accuracy depend on the server, model, language and recording. Captions require review; a YouTube-like workflow is not a guarantee of YouTube's accuracy.
+
+### Features and repairs
+
+- Streams Android document content with its real filename/extension; no `.bin` upload rejection or full-video copy on the UI thread.
+- Connection/readiness check before upload, long-upload timeouts, actionable server errors.
+- Explicit same-language transcription, automatic language detection or manual selection.
+- Word timestamps enabled by default; long recordings processed in configurable chunks (default 600 seconds).
+- Actual word boundaries used where available. Segment-only fallback uses approximate timing when splitting a long segment.
+- Caption formatting: up to two 42-character lines; long holds split without losing the end of the timeline.
+- Missing engine, unsupported language, silent audio, model failures and real captions are distinct states. **Never silently substitutes demo text for real speech.**
+- Recycled caption lists for long films; results read from private files instead of oversized Android intent extras.
+- Play/pause/seek, CC toggle, tap a caption to open at that time, lifecycle-safe caption updates.
+- Save SRT/VTT/JSON or exported video to a user-selected folder using Android's document picker, not inaccessible private app storage.
+- Reopen the app to resume checking an accepted job or reload the latest saved caption result.
+- Optional burned MP4 or subtitle-track MKV (server-side ffmpeg).
+- Limited queue (one recognition job running, up to three accepted total), validated options and JSON errors.
+
+## 1. Start your server
+
+Python 3.10+ recommended (tested with 3.11). Install ffmpeg separately:
 
 ```bash
-# بنەڕەتی: auto-detect language
-python auto_subtitle.py video.mp4
+# Ubuntu / Debian
+sudo apt install ffmpeg python3-venv
 
-# کوردی سۆرانی بە مۆدێلی باشتر
-python auto_subtitle.py video.mp4 --language ckb --model small
-
-# تەنها VTT + سووتاندن ناو ڤیدیۆ
-python auto_subtitle.py video.mp4 --format vtt --burn
-
-# تێکەڵکردنی سەبەتایت وەک تراکێکی ناو ڤیدیۆ
-python auto_subtitle.py video.mp4 --mux
-
-# نەخشە: بێ مۆدێل، بۆ تاقیکردنەوە
-python auto_subtitle.py --demo --duration 60
-```
-
-## ڤیدیۆی درێژ: Long Videos
-
-ڤیدیۆ درێژەکان بە شێوازی **کۆتا (chunked)** كەسەوە: دەنگی ڤیدیۆکە دەکرێتە کۆتایی
-`--chunk-seconds` (بەپێی ڕێکخستن ١٠ خولەک)، هەر کۆتایهەکە بە تایبەتی دەتوێتەوە و
-کاتی سەبەتایتەکان دەگۆڕێتەوە بۆ کاتی ڕێکتی ڤیدیۆکە. کۆتاکان بە یەکەوە دەتوێنەوە بە
-بێ ڕەچاوکردنی ناشیرینی نیوانیان، و progress (٪) لە وێب ئەپەکەدا دەردەکەوێت.
-
-Long videos are transcribed in **chunks** of `--chunk-seconds` seconds (default 600 =
-10 min). Each chunk is transcribed separately, timestamps are offset back onto the full
-timeline, and chunks merge into one seamless caption set. Progress (%) is shown in the
-web UI. `--chunk-seconds 0` disables chunking.
-
-```bash
-# ڤیدیۆیەکی درێژ بەم شێوازە
-python auto_subtitle.py long_video.mp4 --language ckb --chunk-seconds 600
-
-# کۆتا بەماوەی ٣٠ چرکە
-python auto_subtitle.py long_video.mp4 --chunk-seconds 30
-```
-
-| ئاڵا / Flag | واتاکە / Meaning |
-|---|---|
-| `-m/--model` | `tiny, base, small, medium, large, turbo` (گەورەتر = وردتر، هێواشتر) |
-| `-l/--language` | کۆدی زمان (`ckb` کوردی، `en`، `ar`...) یان `auto` |
-| `-f/--format` | `srt`, `vtt`, `json`, `both` |
-| `--chunk-seconds` | کۆتا بەماوەی N چرکە بۆ ڤیدیۆی درێژ (0 = هەموو ڤیدیۆکە) |
-| `--burn` | سووتاندنی سەبەتایت ناو ڤیدیۆ (hard subtitle) |
-| `--mux` | تێکەڵکردن وەک تراکی سەبەتایت (soft subtitle) |
-| `--demo` | نەخشە بێ مۆدێلی AI |
-
-## بەکارهێنان: وێب ئاپ / Web UI
-
-```bash
+python3 -m venv .venv
+. .venv/bin/activate
+pip install -r requirements.txt
 python app.py
-# پاشان: http://127.0.0.1:5000
 ```
 
-ڤیدیۆ باربکە → زمان و مۆدێل هەڵبژێرە → سەبەتایتەکان بە زیندوویی لەسەر ڤیدیۆ دەبینیت (وەک یوتیوب) → SRT/VTT داگرە.
+The server listens on `0.0.0.0:5000`. In the phone, enter your computer's LAN address, for example `http://192.168.1.20:5000` — **not** `localhost` or `0.0.0.0`. Phone and computer must be on the same network, and the firewall must permit port 5000.
 
-## بۆ یوتیوب / Upload to YouTube
+The first use of each Whisper model downloads model weights (normally from Hugging Face). The server needs network access for that download, sufficient disk/RAM and the engine's dependencies. After weights are cached, that engine can run locally. Readiness checks confirm installed packages/ffmpeg, **not** that model weights are already downloaded or that a GPU works.
 
-1. ڤیدیۆکەت لە YouTube Studio باربکە
-2. **Subtitles** ← **Add language** ← **Upload file** ← فایلی `.srt` یان `.vtt` هەڵبژێرە
+- `tiny` / `base`: faster, lower resource use; start with `base`.
+- `small` / `medium`: generally more accurate, slower and more memory-hungry.
+- `large` / `turbo`: need substantially more resources; test on your hardware.
 
-## مۆبایل / Mobile APK
+The default engine is faster-whisper. Alternatively install `openai-whisper` (and its PyTorch dependencies); the server can auto-select it when faster-whisper is absent.
 
-ئەپەکە دەتوانرێت بکرێت بە **APK** بۆ مۆبایل: تەنیا دەرکەیەکی WebViewـی وێب ئەپەکەیە.
-Mۆاریمی transcription لەسەر کۆمپیوتەری ئێوە کار دەکات. APKی مۆرکراو بە خۆکار لە
-**GitHub Releases** دروست و بڵاو دەکرێتەوە.
+## 2. Build/install the Android app
 
-A mobile APK is available: it is a WebView shell for the web UI (transcription runs
-on your PC/server). A signed APK is auto-built and published to GitHub Releases on
-every push: see [mobile/README.md](mobile/README.md).
+See [mobile/README.md](mobile/README.md) for Android Studio, Gradle and signing details.
 
-## پێکهاتە / Structure
-
+```bash
+# JDK 17 and Android SDK 34 required
+cd mobile
+./gradlew assembleDebug
+# Installable test APK:
+# app/build/outputs/apk/debug/app-debug.apk
 ```
-auto_subtitle.py   # core engine + CLI (Whisper, SRT/VTT, burn/mux)
-app.py             # Flask web UI
-templates/         # web interface
-mobile/            # Android APK project (WebView shell) + signing keystore
-.github/workflows/ # GitHub Actions: build & release the APK
-requirements.txt
+
+The **Android APK** workflow builds an installable debug APK and an unsigned release on pushes affecting the mobile project and on manual dispatch. Once the branch is pushed and a run succeeds, download `autosubtitle-debug-apk` from that run's artifacts. A configured workflow is not evidence that the APK has already built successfully.
+
+### لە مۆبایل
+
+1. ناونیشانی سێرڤەر بنووسە و «پشکنینی پەیوەندی» بکە.
+2. ڤیدیۆ یان دەنگ هەڵبژێرە.
+3. زمانی قسەکان هەڵبژێرە یان خۆکار بەکاربهێنە.
+4. «دروستکردنی ژێرنووس» بکە؛ لە کاتی ناردنی فایل ئەپەکە کراوە بهێڵەوە.
+5. دوای تەواوبوون، ژێرنووس ببینە و بە SRT/VTT پاشەکەوتی بکە.
+
+The phone must remain connected for uploads/downloads and server playback. After the server accepts the upload, processing continues on the server if the app is backgrounded. Reopening resumes status checks. If upload is interrupted before a job ID is received, select/generate again; uploads are not resumable.
+
+## Web/CLI (also available)
+
+Open the server URL in a browser to use the companion web interface.
+
+```bash
+python auto_subtitle.py film.mp4 --language en --model base
+python auto_subtitle.py film.mp4 --language ar --model small --format both
+python auto_subtitle.py film.mp4 --burn
+python auto_subtitle.py film.mp4 --mux
+python auto_subtitle.py film.mp4 --chunk-seconds 600
+# Explicit synthetic sample — NOT a transcription:
+python auto_subtitle.py --demo --duration 20
 ```
+
+Outputs go to `outputs/`. `--no-word-timestamps` disables word timing for CLI use. `--chunk-seconds 0` disables chunking. Burn always exports MP4/H.264/AAC; mux exports MKV with a selectable subtitle track. Browser/Android codec support varies: MP4 with H.264/AAC is the safest preview source. MP3/WAV/other audio can generate subtitle files but cannot use burn/mux.
+
+To use captions on YouTube: YouTube Studio → Subtitles → choose language → Upload file → SRT/VTT.
+
+## Tests and verification
+
+```bash
+pip install -r requirements-dev.txt
+python -m pytest -q
+```
+
+Tests cover validation, no-demo-fallback, same-language engine calls (mocked), timed words, overlap cleanup, line limits, chunk offsets, all export formats, queue/error states, Android resource references/Java syntax, media byte ranges and real ffmpeg extraction/burn/mux when ffmpeg is installed.
+
+**Recognition accuracy and the installable APK still require a real model and Android device/emulator.** See [TESTING.md](TESTING.md) for the device checklist. Unit tests using fake engine outputs do not establish speech recognition quality.
+
+## Privacy, security and deployment limitations
+
+- Videos are uploaded to the configured server. Use only a server you trust; prefer HTTPS. Plain HTTP is permitted for local LAN development and is not encrypted.
+- This server has **no authentication/user isolation**, is single-process and uses in-memory job state. Do not expose it publicly as-is. Public hosting requires authentication/authorization, TLS, quotas, a persistent job queue and a retention policy.
+- Server restart loses job status/routes, even though files remain on disk. The latest caption text remains in the Android app, but media playback/downloads depend on the original server job remaining available.
+- Upload limit is 2 GB per request. Uploads/outputs are retained under `uploads/` and `outputs/` until the operator deletes them. Stop the server before removing old files; monitor disk space. There is no automatic retention cleanup in this version.
+- Android persists selected document access, active job details and caption-result JSON in private app storage. Completed result files remain until app data is cleared. Cloud backup is disabled. Exported files remain in the folder selected by the user.
+- The previously committed development signing key is public/compromised. It has been removed from this tree and is no longer used by builds, but remains in Git history. **Never use it for release signing.** Use a new private owner key; changing signing keys can require uninstalling the old app (which deletes its private data).

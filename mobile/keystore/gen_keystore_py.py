@@ -11,6 +11,8 @@ Example:
     python3 mobile/keystore/gen_keystore_py.py "my-secret" autosubtitle mobile/keystore/mykeystore.p12
 """
 import base64
+import os
+from pathlib import Path
 import sys
 from datetime import datetime, timedelta, timezone
 
@@ -31,6 +33,14 @@ def main():
     password = sys.argv[1]
     alias = sys.argv[2] if len(sys.argv) > 2 else "autosubtitle"
     out_file = sys.argv[3] if len(sys.argv) > 3 else "mobile/keystore/mykeystore.p12"
+
+    # Fail closed: never overwrite a key or leave signing material world-readable.
+    os.umask(0o077)
+    Path(out_file).parent.mkdir(parents=True, exist_ok=True)
+    if Path(out_file).exists() or Path(out_file).with_suffix(".b64").exists():
+        raise SystemExit("Refusing to overwrite an existing signing key or backup.")
+    if len(password) < 12:
+        raise SystemExit("Use a unique password of at least 12 characters.")
 
     key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 

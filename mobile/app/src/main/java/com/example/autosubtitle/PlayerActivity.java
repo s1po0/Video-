@@ -6,134 +6,123 @@ import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
 import android.widget.Button;
-import android.widget.LinearLayout;
+import android.widget.MediaController;
 import android.widget.TextView;
+import android.widget.Toast;
 import android.widget.VideoView;
-
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.recyclerview.widget.LinearLayoutManager;
+import androidx.recyclerview.widget.RecyclerView;
+import org.json.JSONObject;
+import java.io.File;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
-import java.util.ArrayList;
-import java.util.List;
-
-/**
- * Auto Subtitle: player screen.
- *
- * Plays the uploaded media from the backend and overlays the active caption.
- * Tap a cue to seek. The caption engine already ran on the server.
- */
+/** Uses a private result file, not a potentially megabyte-sized Binder extra. */
 public class PlayerActivity extends AppCompatActivity {
-
-    static final String EXTRA_MEDIA = "media_url";
-    static final String EXTRA_CUES = "cues";
-
     private VideoView video;
     private TextView caption;
-    private Button ccBtn;
-    private LinearLayout cueListView;
-    private TextView noCuesView;
-
-    private final List<MainActivity.Cue> cues = new ArrayList<>();
-    private boolean ccOn = true;
-
-    private final Handler handler = new Handler(Looper.getMainLooper());
-    private final Runnable poll = new Runnable() {
-        @Override
-        public void run() {
-            if (video.isPlaying()) {
-                renderCaption(currentTime());
-            }
-            handler.postDelayed(this, 200);
+    private CaptionAdapter captions;
+    private boolean ccOn = true, resumed, prepared, wasPlaying = true;
+    private int position;
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (!resumed || !prepared) return;
+            String text = ccOn ? captions.captionAt(video.getCurrentPosition() / 1000.0) : "";
+            caption.setText(text);
+            caption.setVisibility(text.isEmpty() ? View.GONE : View.VISIBLE);
+            // Update even while paused: seeking must also change the caption.
+            ui.postDelayed(this, 100);
         }
     };
-
-    @Override
-    protected void onCreate(Bundle savedInstanceState) {
-        super.onCreate(savedInstanceState);
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
         setContentView(R.layout.activity_player);
-
         video = findViewById(R.id.video);
         caption = findViewById(R.id.caption);
-        ccBtn = findViewById(R.id.ccBtn);
-        cueListView = findViewById(R.id.cueList);
-        noCuesView = new TextView(this);
-        noCuesView.setText(R.string.no_cues);
-        noCuesView.setTextColor(getResources().getColor(R.color.muted));
-        noCuesView.setPadding(12, 12, 12, 12);
-
-        String media = getIntent().getStringExtra(EXTRA_MEDIA);
-        ArrayList<MainActivity.Cue> passed = getIntent().getParcelableArrayListExtra(EXTRA_CUES);
-        if (passed != null) cues.addAll(passed);
-
-        if (media != null && !media.isEmpty()) {
-            video.setVideoURI(Uri.parse(media));
-            video.setOnPreparedListener(mp -> {
-                video.start();
-                handler.post(poll);
-            });
-        }
-
-        ccBtn.setOnClickListener(v -> {
-            ccOn = !ccOn;
-            ccBtn.setAlpha(ccOn ? 1f : 0.45f);
-            renderCaption(currentTime());
+        Button cc = findViewById(R.id.ccBtn);
+        position = state == null ? (int) (getIntent().getDoubleExtra("start", 0) * 1000)
+                : state.getInt("position");
+        ccOn = state == null || state.getBoolean("cc", true);
+        wasPlaying = state == null || state.getBoolean("playing", true);
+        cc.setAlpha(ccOn ? 1f : .45f);
+        cc.setOnClickListener(v -> { ccOn = !ccOn; cc.setAlpha(ccOn ? 1f : .45f); });
+        captions = new CaptionAdapter(start -> {
+            position = (int) (start * 1000);
+            video.seekTo(position);
+            video.start();
+            wasPlaying = true;
         });
-
-        renderCues();
+        RecyclerView list = findViewById(R.id.cueList);
+        list.setLayoutManager(new LinearLayoutManager(this));
+        list.setAdapter(captions);
+        MediaController controller = new MediaController(this);
+        controller.setAnchorView(video);
+        video.setMediaController(controller);
+        video.setOnPreparedListener(mp -> {
+            prepared = true;
+            video.seekTo(position);
+            if (resumed && wasPlaying) video.start();
+            scheduleTick();
+        });
+        video.setOnCompletionListener(mp -> wasPlaying = false);
+        video.setOnErrorListener((mp, what, extra) -> {
+            Toast.makeText(this, R.string.playback_error, Toast.LENGTH_LONG).show();
+            return true;
+        });
+        final String name = getIntent().getStringExtra("result_file");
+        final String server = getIntent().getStringExtra("server");
+        if (name == null || !name.equals(new File(name).getName()) || server == null) { finish(); return; }
+        io.execute(() -> {
+            try {
+                JSONObject job = MainActivity.readResult(new File(getFilesDir(), name));
+                String media = job.getString("media_url");
+                ui.post(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    try {
+                        captions.setCues(job.getJSONArray("cues"));
+                        video.setVideoURI(Uri.parse(server + media));
+                    } catch (Exception e) { fail(); }
+                });
+            } catch (Exception e) { ui.post(this::fail); }
+        });
     }
-
-    @Override
-    protected void onPause() {
-        super.onPause();
-        handler.removeCallbacks(poll);
+    private void fail() {
+        Toast.makeText(this, R.string.playback_error, Toast.LENGTH_LONG).show();
+        finish();
     }
-
-    @Override
-    protected void onResume() {
+    private void scheduleTick() {
+        ui.removeCallbacks(tick);
+        if (resumed && prepared) ui.post(tick);
+    }
+    @Override protected void onResume() {
         super.onResume();
-        if (video.isPlaying()) {
-            handler.post(poll);
-        }
+        resumed = true;
+        if (prepared && wasPlaying) video.start();
+        scheduleTick();
     }
-
-    private double currentTime() {
-        return video.getCurrentPosition() / 1000.0;
+    @Override protected void onPause() {
+        resumed = false;
+        if (prepared) {
+            position = video.getCurrentPosition();
+            wasPlaying = video.isPlaying();
+            video.pause();
+        }
+        ui.removeCallbacks(tick);
+        super.onPause();
     }
-
-    private void renderCaption(double t) {
-        if (!ccOn) {
-            caption.setVisibility(View.GONE);
-            return;
-        }
-        for (MainActivity.Cue c : cues) {
-            if (t >= c.start && t < c.end) {
-                caption.setText(c.text);
-                caption.setVisibility(View.VISIBLE);
-                return;
-            }
-        }
-        caption.setVisibility(View.GONE);
+    @Override protected void onSaveInstanceState(Bundle out) {
+        out.putInt("position", prepared ? video.getCurrentPosition() : position);
+        out.putBoolean("cc", ccOn);
+        out.putBoolean("playing", resumed && prepared ? video.isPlaying() : wasPlaying);
+        super.onSaveInstanceState(out);
     }
-
-    private void renderCues() {
-        cueListView.removeAllViews();
-        if (cues.isEmpty()) {
-            cueListView.addView(noCuesView);
-            return;
-        }
-        for (MainActivity.Cue c : cues) {
-            Button btn = (Button) getLayoutInflater().inflate(R.layout.item_cue, cueListView, false);
-            btn.setText(fmt(c.start) + " - " + fmt(c.end) + "\n" + c.text);
-            btn.setOnClickListener(v -> {
-                video.seekTo((int) (c.start * 1000));
-                video.start();
-                handler.post(poll);
-            });
-            cueListView.addView(btn);
-        }
-    }
-
-    private String fmt(double t) {
-        int m = (int) (t / 60), s = (int) (t % 60);
-        return String.format("%02d:%02d", m, s);
+    @Override protected void onDestroy() {
+        ui.removeCallbacksAndMessages(null);
+        io.shutdownNow();
+        video.stopPlayback();
+        super.onDestroy();
     }
 }

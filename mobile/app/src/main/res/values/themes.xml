@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.AutoSubtitle" parent="Theme.MaterialComponents.DayNight.NoActionBar">
+    <style name="Theme.AutoSubtitle" parent="Theme.MaterialComponents.NoActionBar">
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowBackground">@color/bg</item>
+        <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColorSecondary">@color/muted</item>
         <item name="colorPrimary">#ff0033</item>
         <item name="colorPrimaryDark">#cc0029</item>
         <item name="colorAccent">#ff0033</item>

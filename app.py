@@ -1,159 +1,184 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
+"""Android/web API for same-language captions. Run one server process.
+
+Jobs and uploads are local to this server; do not expose it to the public
+internet without authentication, TLS, retention limits and a production queue.
 """
-Auto Subtitle: Web UI (Flask)
-================================
-
-وێب ئاپ بۆ دروستکردنی سەبەتایتی خۆکار بە شێوازی YouTube
-Upload a video, get YouTube-style auto captions, preview them live,
-download SRT/VTT, or burn/mux them into the video.
-
-Run:  python app.py            ->  http://127.0.0.1:5000
-"""
-
 from __future__ import annotations
 
 import threading
 import uuid
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 from flask import Flask, jsonify, render_template, request, send_file
+from werkzeug.exceptions import HTTPException
 
 import auto_subtitle as AS
 
-BASE = Path(__file__).parent
+BASE = Path(__file__).resolve().parent
 UPLOAD_DIR = BASE / "uploads"
 OUTPUT_DIR = BASE / "outputs"
 UPLOAD_DIR.mkdir(exist_ok=True)
 OUTPUT_DIR.mkdir(exist_ok=True)
 
 app = Flask(__name__)
-app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024 * 1024  # 2 GB uploads
-
+app.config["MAX_CONTENT_LENGTH"] = 2 * 1024 * 1024 * 1024
 jobs: dict[str, dict] = {}
 lock = threading.Lock()
+# One model at a time prevents several uploads exhausting CPU/GPU RAM.
+worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="captions")
+slots = threading.BoundedSemaphore(3)
 
 
 def _set_job(job_id: str, **fields):
     with lock:
-        jobs.setdefault(job_id, {}).update(fields)
+        job = jobs.setdefault(job_id, {})
+        if "progress" in fields:
+            fields["progress"] = max(job.get("progress", 0), fields["progress"])
+        job.update(fields)
 
 
-def _run_job(job_id: str, media_path: Path, opts: dict):
-    _set_job(job_id, status="processing", log="Starting...", progress=0)
+def _run_job(job_id: str, media_path: Path | None, opts: dict):
+    _set_job(job_id, status="processing", log="Starting transcription...", progress=0)
     try:
         def progress(msg, pct=None):
             fields = {"log": msg}
             if pct is not None:
-                fields["progress"] = int(pct)
+                # Transcription takes 0–90%, formatting/export takes the rest.
+                fields["progress"] = max(0, min(99, int(pct * 0.9)))
             _set_job(job_id, **fields)
 
-        result = AS.generate(
-            media=media_path,
-            output_dir=OUTPUT_DIR / job_id,
-            model=opts["model"],
-            language=opts["language"],
-            fmt=opts["format"],
-            demo=opts["demo"],
-            duration=opts["duration"],
-            engine=opts["engine"],
-            burn=opts["burn"],
-            mux=opts["mux"],
-            chunk_seconds=opts["chunk_seconds"],
-            progress=progress,
-        )
+        result = AS.generate(media=media_path, output_dir=OUTPUT_DIR / job_id,
+                             progress=progress, **opts)
         _set_job(job_id, status="done", log="Done!", progress=100, result=result)
-    except Exception as exc:  # noqa: BLE001
-        _set_job(job_id, status="error", log=f"Error: {exc}", error=str(exc))
+    except Exception as exc:
+        app.logger.exception("Caption job %s failed", job_id)
+        _set_job(job_id, status="error", log="Transcription failed.", error=str(exc))
+    finally:
+        slots.release()
 
 
-@app.route("/")
+@app.errorhandler(HTTPException)
+def http_error(exc):
+    message = "File exceeds the 2 GB upload limit." if exc.code == 413 else exc.description
+    return jsonify(error=message), exc.code
+
+
+@app.get("/")
 def index():
-    return render_template(
-        "index.html",
-        languages=AS.LANGUAGES,
-        models=AS.MODELS,
-        has_ffmpeg=AS.has_ffmpeg(),
-        engine=AS.pick_engine("auto"),
-    )
+    return render_template("index.html", languages=AS.LANGUAGES, models=AS.MODELS,
+                           has_ffmpeg=AS.has_ffmpeg(), engine=AS.pick_engine("auto"))
 
 
-@app.route("/api/process", methods=["POST"])
+@app.get("/api/health")
+def health():
+    engine = AS.pick_engine("auto")
+    return jsonify(status="ok", engine=engine, ffmpeg=AS.has_ffmpeg(),
+                   ready=engine != "unavailable" and AS.has_ffmpeg(),
+                   languages=AS.LANGUAGES, models=AS.MODELS,
+                   task="transcribe", max_upload_bytes=app.config["MAX_CONTENT_LENGTH"],
+                   note="Model weights must be cached or downloadable on first use. "
+                        "Standard Whisper does not support Kurdish.")
+
+
+@app.post("/api/process")
 def process():
     demo = request.form.get("demo", "false").lower() == "true"
-    file = request.files.get("video")
-    media_path = None
+    try:
+        opts = {
+            "model": request.form.get("model", "base"),
+            "language": request.form.get("language", "auto"),
+            "fmt": request.form.get("format", "both"),
+            "demo": demo,
+            "duration": float(request.form.get("duration", "60") or "60"),
+            "engine": request.form.get("engine", "auto"),
+            "burn": request.form.get("burn", "false").lower() == "true",
+            "mux": request.form.get("mux", "false").lower() == "true",
+            "chunk_seconds": float(request.form.get("chunk_seconds", "600") or "0"),
+        }
+        AS.validate_options(opts["model"], opts["language"], opts["fmt"], opts["engine"],
+                            opts["duration"], opts["chunk_seconds"], demo)
+    except (ValueError, OverflowError) as exc:
+        return jsonify(error=str(exc)), 400
 
+    file = request.files.get("video")
     if not demo:
         if file is None or not file.filename:
-            return jsonify({"error": "No video file uploaded."}), 400
+            return jsonify(error="No video or audio file uploaded."), 400
         ext = Path(file.filename).suffix.lower()
         if ext not in AS.SUPPORTED_MEDIA:
-            return jsonify({"error": f"Unsupported file type: {ext}"}), 400
-        media_path = UPLOAD_DIR / f"{uuid.uuid4().hex}{ext}"
-        file.save(media_path)
+            return jsonify(error=f"Unsupported file type: {ext}"), 400
+        if (opts["burn"] or opts["mux"]) and ext in AS.SUPPORTED_AUDIO:
+            return jsonify(error="Burn/mux requires a video file."), 400
+        if AS.pick_engine(opts["engine"]) == "unavailable":
+            return jsonify(error="No speech engine installed on the server. Install faster-whisper."), 503
+        if not AS.has_ffmpeg():
+            return jsonify(error="Install ffmpeg on the server before transcribing."), 503
+    elif opts["burn"] or opts["mux"]:
+        return jsonify(error="Demo captions cannot be burned or muxed into a real video."), 400
 
-    job_id = uuid.uuid4().hex[:12]
-    opts = {
-        "model": request.form.get("model", "base"),
-        "language": request.form.get("language", "auto"),
-        "format": request.form.get("format", "both"),
-        "demo": demo,
-        "duration": float(request.form.get("duration", 60) or 60),
-        "engine": request.form.get("engine", "auto"),
-        "burn": request.form.get("burn", "false").lower() == "true",
-        "mux": request.form.get("mux", "false").lower() == "true",
-        "chunk_seconds": float(request.form.get("chunk_seconds", 600) or 0),
-    }
-    _set_job(job_id, status="queued", log="Queued...", progress=0,
-             media=str(media_path) if media_path else None)
-    threading.Thread(target=_run_job, args=(job_id, media_path, opts), daemon=True).start()
-    return jsonify({"job_id": job_id})
+    if not slots.acquire(blocking=False):
+        return jsonify(error="Server queue is full. Please try again later."), 429
+    media_path = None
+    try:
+        job_id = uuid.uuid4().hex
+        if not demo:
+            media_path = UPLOAD_DIR / f"{job_id}{ext}"
+            file.save(media_path)
+            if media_path.stat().st_size == 0:
+                media_path.unlink()
+                slots.release()
+                return jsonify(error="The uploaded file is empty."), 400
+        _set_job(job_id, status="queued", log="Waiting for transcription...", progress=0,
+                 media=str(media_path) if media_path else None)
+        worker.submit(_run_job, job_id, media_path, opts)
+    except Exception:
+        slots.release()
+        if media_path:
+            media_path.unlink(missing_ok=True)
+        raise
+    return jsonify(job_id=job_id), 202
 
 
-@app.route("/api/job/<job_id>")
+@app.get("/api/job/<job_id>")
 def job_status(job_id: str):
     with lock:
-        job = jobs.get(job_id)
+        job = dict(jobs.get(job_id, {}))
     if not job:
-        return jsonify({"error": "Job not found."}), 404
-    payload = {
-        "status": job.get("status"),
-        "log": job.get("log"),
-        "progress": job.get("progress", 0),
-    }
-    if job.get("status") == "done":
+        return jsonify(error="Job not found. The server may have restarted."), 404
+    payload = {key: job.get(key) for key in ("status", "log", "progress")}
+    if job["status"] == "done":
         result = job["result"]
-        payload["cues"] = result["cues"]
-        payload["meta"] = result["meta"]
-        payload["files"] = {
-            kind: f"/download/{job_id}/{Path(p).name}"
-            for kind, p in result["files"].items()
-        }
+        payload.update(cues=result["cues"], meta=result["meta"], files={
+            kind: f"/download/{job_id}/{Path(path).name}"
+            for kind, path in result["files"].items()
+        })
         if job.get("media"):
             payload["media_url"] = f"/media/{job_id}"
-    if job.get("status") == "error":
+    if job["status"] == "error":
         payload["error"] = job.get("error")
     return jsonify(payload)
 
 
-@app.route("/media/<job_id>")
+@app.get("/media/<job_id>")
 def media(job_id: str):
     with lock:
         path = jobs.get(job_id, {}).get("media")
-    if not path or not Path(path).exists():
-        return jsonify({"error": "Media not found."}), 404
+    if not path or not Path(path).is_file():
+        return jsonify(error="Media not found."), 404
     return send_file(path, conditional=True)
 
 
-@app.route("/download/<job_id>/<filename>")
+@app.get("/download/<job_id>/<filename>")
 def download(job_id: str, filename: str):
-    path = OUTPUT_DIR / job_id / Path(filename).name  # sanitize
-    if not path.exists():
-        return jsonify({"error": "File not found."}), 404
+    with lock:
+        files = jobs.get(job_id, {}).get("result", {}).get("files", {})
+        path = next((Path(p) for p in files.values() if Path(p).name == filename), None)
+    if path is None or not path.is_file():
+        return jsonify(error="File not found."), 404
     return send_file(path, as_attachment=True, download_name=path.name)
 
 
 if __name__ == "__main__":
-    print("Auto Subtitle Web UI -> http://127.0.0.1:5000")
     app.run(host="0.0.0.0", port=5000, debug=False)

@@ -1,7 +1,7 @@
-Flask>=3.0
+Flask>=3.0,<4
 
 # --- Transcription engines (install ONE; faster-whisper is recommended) ---
-faster-whisper>=1.0        # light + fast, recommended
+faster-whisper>=1.1,<2        # light + fast, recommended
 # openai-whisper>=20231117 # heavier alternative (needs torch)
 
 # --- System dependency ---

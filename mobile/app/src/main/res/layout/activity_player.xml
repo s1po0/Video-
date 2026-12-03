@@ -16,6 +16,8 @@
             android:layout_height="match_parent" />
         <TextView
             android:id="@+id/caption"
+            android:textDirection="firstStrong"
+            android:layout_marginBottom="56dp"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom"
@@ -27,6 +29,7 @@
             android:visibility="gone" />
         <Button
             android:id="@+id/ccBtn"
+            android:contentDescription="@string/caption_on_off"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:layout_gravity="bottom|start"
@@ -45,16 +48,10 @@
         android:textSize="15sp"
         android:textStyle="bold" />
 
-    <ScrollView
+    <androidx.recyclerview.widget.RecyclerView
+        android:id="@+id/cueList"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
-        android:background="@color/panel">
-        <LinearLayout
-            android:id="@+id/cueList"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:orientation="vertical"
-            android:padding="8dp" />
-    </ScrollView>
+        android:background="@color/panel" />
 </LinearLayout>

@@ -9,13 +9,13 @@ Generate YouTube-style auto captions for any video/audio file.
 
 How it works (like YouTube):
     1. Extract audio from the video (ffmpeg)
-    2. Speech-to-text with OpenAI Whisper (99 languages, incl. Kurdish Sorani)
+    2. Speech-to-text with Whisper (supported languages only; no translation)
     3. Format captions YouTube-style (max 2 lines, 42 chars/line, 1-7s per cue)
     4. Export SRT / VTT / JSON, optionally burn or mux into the video
 
 Usage:
     python auto_subtitle.py video.mp4
-    python auto_subtitle.py video.mp4 --language ckb --model small
+    python auto_subtitle.py video.mp4 --language en --model small
     python auto_subtitle.py video.mp4 --format vtt --burn
     python auto_subtitle.py --demo --duration 60        # test without AI model
 """
@@ -24,7 +24,10 @@ from __future__ import annotations
 
 import argparse
 import json
+import importlib.util
+import textwrap
 import math
+import re
 import shutil
 import subprocess
 import sys
@@ -39,11 +42,10 @@ from pathlib import Path
 
 MODELS = ["tiny", "base", "small", "medium", "large", "turbo"]
 
-# Whisper language codes (99 supported). Kurdish first :)
+# Languages supported by the bundled, standard Whisper models.
+# Kurdish codes ckb/kmr/ku are NOT supported by these models.
 LANGUAGES = {
     "auto": "Auto-detect (خۆکار)",
-    "ckb": "Kurdish (Sorani), کوردی سۆرانی",
-    "kmr": "Kurdish (Kurmanji), Kurmancî",
     "ar": "Arabic (العربية)",
     "en": "English",
     "tr": "Turkish (Türkçe)",
@@ -86,7 +88,6 @@ LANGUAGES = {
     "am": "Amharic (አማርኛ)",
     "so": "Somali (Soomaali)",
     "ps": "Pashto (پښتو)",
-    "ku": "Kurdish (legacy code)",
 }
 
 # YouTube caption style rules
@@ -96,17 +97,16 @@ MAX_CUE_CHARS = MAX_CHARS_PER_LINE * MAX_LINES   # 84
 MIN_CUE_DURATION = 1.0    # seconds
 MAX_CUE_DURATION = 7.0    # seconds
 
-SUPPORTED_MEDIA = {
-    ".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v",
-    ".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac",
-}
+SUPPORTED_VIDEO = {".mp4", ".mkv", ".mov", ".webm", ".avi", ".m4v", ".3gp", ".3g2", ".mpeg", ".mpg", ".mts", ".m2ts"}
+SUPPORTED_AUDIO = {".mp3", ".wav", ".m4a", ".ogg", ".flac", ".aac", ".opus", ".wma", ".aiff", ".aif"}
+SUPPORTED_MEDIA = SUPPORTED_VIDEO | SUPPORTED_AUDIO
 
 # Sample lines used by --demo mode (no AI model needed)
 DEMO_LINES_CKB = [
     "بەخێربێیت بۆ بەرنامەی دروستکەری سەبەتایتی خۆکار",
     "ئەم بەرنامەیە دەنگی ڤیدیۆکەت دەگۆڕێت بۆ دەق",
     "پاشان دەقەکە دەکاتە سەبەتایت بە شێوازی یوتیوب",
-    "پشتیوانی لە زیاتر لە ٩٩ زمان دەکات، لەوانە کوردی سۆرانی",
+    "ئەم دەقانە تەنها نموونەن، لە دەنگی ڤیدیۆ وەرنەگیراون",
     "دەتوانیت زمان و قەبارەی مۆدێلەکە هەڵبژێریت",
     "دوای دروستکردن، فایلەکانی SRT و VTT دادەگریت",
     "یان سەبەتایتەکان بخەیتە ناو ڤیدیۆکەوە",
@@ -121,7 +121,7 @@ DEMO_LINES_EN = [
     "Welcome to the Auto Subtitle Generator",
     "This program turns your video audio into text",
     "Then formats it as YouTube-style captions",
-    "It supports more than 99 languages, including Kurdish",
+    "These are sample captions, not a transcription of your video",
     "You can choose the language and the model size",
     "After generating, you download the SRT and VTT files",
     "Or burn the captions directly into the video",
@@ -170,20 +170,10 @@ def clean_text(text: str) -> str:
 
 def wrap_text(text: str, max_chars: int = MAX_CHARS_PER_LINE) -> str:
     """Wrap text into lines of at most max_chars (word boundaries)."""
-    words = text.split()
-    if not words:
-        return ""
-    lines, current = [], ""
-    for word in words:
-        candidate = f"{current} {word}".strip()
-        if len(candidate) <= max_chars or not current:
-            current = candidate
-        else:
-            lines.append(current)
-            current = word
-    if current:
-        lines.append(current)
-    return "\n".join(lines)
+    return "\n".join(textwrap.wrap(
+        clean_text(text), width=max_chars, break_long_words=True,
+        break_on_hyphens=False,
+    ))
 
 
 # ---------------------------------------------------------------------------
@@ -192,31 +182,20 @@ def wrap_text(text: str, max_chars: int = MAX_CHARS_PER_LINE) -> str:
 
 def _split_long_cue(cue: Cue) -> list[Cue]:
     """Split a cue that is too long / too wide into smaller cues."""
-    text = cue.text
-    duration = max(0.1, cue.end - cue.start)
-    if len(text) <= MAX_CUE_CHARS and duration <= MAX_CUE_DURATION:
-        return [cue]
-
-    # Chunk by characters at word boundaries
-    chunks: list[str] = []
-    current = ""
-    for word in text.split():
-        candidate = f"{current} {word}".strip()
-        if len(candidate) <= MAX_CUE_CHARS or not current:
-            current = candidate
-        else:
-            chunks.append(current)
-            current = word
-    if current:
-        chunks.append(current)
-
-    # Distribute time proportionally to chunk length
+    lines = wrap_text(cue.text).splitlines()
+    chunks = ["\n".join(lines[i:i + MAX_LINES])
+              for i in range(0, len(lines), MAX_LINES)]
     total_chars = sum(len(c) for c in chunks) or 1
     out, t = [], cue.start
-    for chunk in chunks:
-        span = duration * (len(chunk) / total_chars)
-        out.append(Cue(start=t, end=t + span, text=chunk))
-        t += span
+    duration = cue.end - cue.start
+    for i, chunk in enumerate(chunks):
+        end = cue.end if i == len(chunks) - 1 else t + duration * len(chunk) / total_chars
+        # Keep all of a long segment visible; don't truncate its final seconds.
+        count = max(1, math.ceil((end - t) / MAX_CUE_DURATION))
+        span = (end - t) / count
+        for j in range(count):
+            out.append(Cue(t + j * span, t + (j + 1) * span, chunk))
+        t = end
     return out
 
 
@@ -224,13 +203,16 @@ def post_process(cues: list[Cue]) -> list[Cue]:
     """Full YouTube-style cleanup pipeline."""
     # 1. Clean + drop empties, sort by start
     cleaned = [Cue(c.start, c.end, clean_text(c.text)) for c in cues]
-    cleaned = [c for c in cleaned if c.text and c.end > c.start]
+    cleaned = [c for c in cleaned if c.text and math.isfinite(c.start)
+               and math.isfinite(c.end) and c.start >= 0 and c.end > c.start]
     cleaned.sort(key=lambda c: c.start)
 
     # 2. Fix overlaps (end cannot pass next start)
     for i in range(len(cleaned) - 1):
         if cleaned[i].end > cleaned[i + 1].start:
             cleaned[i].end = cleaned[i + 1].start
+
+    cleaned = [c for c in cleaned if c.end > c.start]
 
     # 3. Merge very short cues into the next one when it fits
     merged: list[Cue] = []
@@ -242,6 +224,7 @@ def post_process(cues: list[Cue]) -> list[Cue]:
             and (cue.end - cue.start) < MIN_CUE_DURATION
             and len(cue.text) + 1 + len(cleaned[i + 1].text) <= MAX_CUE_CHARS
             and (cleaned[i + 1].end - cue.start) <= MAX_CUE_DURATION
+            and cleaned[i + 1].start - cue.end <= 0.25
         ):
             nxt = cleaned[i + 1]
             merged.append(Cue(cue.start, nxt.end, f"{cue.text} {nxt.text}"))
@@ -362,10 +345,7 @@ def _transcribe_chunked(media: Path, transcribe_one, chunk_seconds: float,
 
     with tempfile.TemporaryDirectory() as td:
         tmp = Path(td)
-        if media.suffix.lower() == ".wav":
-            wav = media  # already PCM audio, no re-encode needed
-        else:
-            wav = extract_audio(media, tmp / "audio.wav")
+        wav = extract_audio(media, tmp / "audio.wav")
         duration = _wav_duration(wav)
         chunks = _split_audio(wav, chunk_seconds, tmp)
         n = len(chunks)
@@ -383,20 +363,63 @@ def _transcribe_chunked(media: Path, transcribe_one, chunk_seconds: float,
     return all_cues, last_meta
 
 
+def join_spoken_words(left: str, right: str) -> str:
+    """Keep punctuation/CJK word tokens natural instead of adding arbitrary spaces."""
+    text = clean_text(right)
+    if not left:
+        return text
+    cjk = r"[\u3040-\u30ff\u3400-\u9fff]"
+    if text and (text[0] in ",.!?;:،؛؟…" or
+                 (not right[:1].isspace() and
+                  (re.match(cjk, text) or re.search(cjk + r"$", left)))):
+        return left + text
+    return left + " " + text
+
+
+def group_timed_words(words: list[Cue]) -> list[Cue]:
+    """Group actual word timestamps without interpolating speech across silence."""
+    groups: list[Cue] = []
+    current = None
+    for word in words:
+        if not word.text.strip() or word.end <= word.start:
+            continue
+        text = clean_text(word.text)
+        combined = join_spoken_words(current.text, word.text) if current else text
+        if current and (word.start - current.end > 0.7
+                        or word.end - current.start > 5.0
+                        or len(wrap_text(combined).splitlines()) > MAX_LINES):
+            groups.append(current)
+            current = None
+        if current is None:
+            current = Cue(word.start, word.end, text)
+        else:
+            current = Cue(current.start, word.end, combined)
+    if current:
+        groups.append(current)
+    return groups
+
+
 def transcribe_faster_whisper(media: Path, model_size: str, language: str,
                               device: str = "auto", compute_type: str = "default",
-                              word_timestamps: bool = False,
+                              word_timestamps: bool = True,
                               chunk_seconds: float = 600.0,
                               progress=None) -> tuple[list[Cue], dict]:
+    validate_language(language)
     fw = _require("faster_whisper", "faster-whisper")
     model = fw.WhisperModel(model_size, device=device, compute_type=compute_type)
 
     def transcribe_one(path: Path):
-        kwargs: dict = {"word_timestamps": word_timestamps, "vad_filter": True}
+        kwargs: dict = {"word_timestamps": word_timestamps, "vad_filter": True,
+                        "task": "transcribe"}
         if language != "auto":
             kwargs["language"] = language
         segments, info = model.transcribe(str(path), **kwargs)
-        cues = [Cue(seg.start, seg.end, seg.text.strip()) for seg in segments]
+        cues = []
+        for seg in segments:
+            if word_timestamps and seg.words:
+                cues.extend(group_timed_words([Cue(w.start, w.end, w.word) for w in seg.words]))
+            else:
+                cues.append(Cue(seg.start, seg.end, seg.text.strip()))
         meta = {
             "engine": "faster-whisper",
             "model": model_size,
@@ -415,20 +438,26 @@ def transcribe_faster_whisper(media: Path, model_size: str, language: str,
 
 
 def transcribe_openai_whisper(media: Path, model_size: str, language: str,
-                              word_timestamps: bool = False,
+                              word_timestamps: bool = True,
                               chunk_seconds: float = 600.0,
                               progress=None) -> tuple[list[Cue], dict]:
+    validate_language(language)
     whisper = _require("whisper", "openai-whisper")
     model = whisper.load_model(model_size)
 
     def transcribe_one(path: Path):
-        kwargs: dict = {}
+        kwargs: dict = {"task": "transcribe"}
         if language != "auto":
             kwargs["language"] = language
         if word_timestamps:
             kwargs["word_timestamps"] = True
         result = model.transcribe(str(path), **kwargs)
-        cues = [Cue(seg["start"], seg["end"], seg["text"].strip()) for seg in result["segments"]]
+        cues = []
+        for seg in result["segments"]:
+            if word_timestamps and seg.get("words"):
+                cues.extend(group_timed_words([Cue(w["start"], w["end"], w["word"]) for w in seg["words"]]))
+            else:
+                cues.append(Cue(seg["start"], seg["end"], seg["text"].strip()))
         meta = {
             "engine": "openai-whisper",
             "model": model_size,
@@ -458,17 +487,36 @@ def demo_cues(duration: float = 60.0, language: str = "ckb") -> tuple[list[Cue],
     return cues, meta
 
 
+def validate_language(language: str):
+    if language in ("ckb", "kmr", "ku"):
+        raise ValueError("Standard Whisper does not support Kurdish (ckb/kmr/ku). "
+                         "A separately integrated Kurdish speech model is required.")
+    if language not in LANGUAGES:
+        raise ValueError(f"Unsupported language: {language}")
+
+
+def validate_options(model, language, fmt, engine, duration, chunk_seconds, demo=False):
+    if model not in MODELS:
+        raise ValueError("Unsupported model.")
+    if not demo:
+        validate_language(language)
+    if fmt not in ("srt", "vtt", "json", "both"):
+        raise ValueError("Unsupported subtitle format.")
+    if engine not in ("auto", "faster-whisper", "openai-whisper"):
+        raise ValueError("Unsupported transcription engine.")
+    if not math.isfinite(duration) or not 10 <= duration <= 3600:
+        raise ValueError("Demo duration must be between 10 and 3600 seconds.")
+    if not math.isfinite(chunk_seconds) or not (chunk_seconds == 0 or 10 <= chunk_seconds <= 3600):
+        raise ValueError("Chunk size must be 0 or between 10 and 3600 seconds.")
+
+
 def pick_engine(preferred: str):
-    """Return the name of an available transcription engine."""
-    if preferred != "auto":
-        return preferred
-    for name, module in (("faster-whisper", "faster_whisper"), ("openai-whisper", "whisper")):
-        try:
-            __import__(module)
+    """Check installed packages without importing heavy ML libraries into the UI."""
+    choices = (("faster-whisper", "faster_whisper"), ("openai-whisper", "whisper"))
+    for name, module in choices:
+        if preferred in ("auto", name) and importlib.util.find_spec(module) is not None:
             return name
-        except ImportError:
-            continue
-    return "demo"
+    return "unavailable"
 
 
 # ---------------------------------------------------------------------------
@@ -496,8 +544,10 @@ def burn_subtitles(video: Path, srt: Path, out: Path) -> Path:
     escaped = str(srt).replace("\\", "\\\\").replace("'", "\\'").replace(":", "\\:")
     cmd = [
         "ffmpeg", "-y", "-i", str(video),
+        "-map", "0:v:0", "-map", "0:a?", "-sn",
         "-vf", f"subtitles='{escaped}'",
-        "-c:a", "copy", str(out),
+        "-c:v", "libx264", "-pix_fmt", "yuv420p", "-c:a", "aac",
+        "-movflags", "+faststart", str(out),
     ]
     subprocess.run(cmd, check=True, capture_output=True, text=True)
     return out
@@ -506,9 +556,10 @@ def burn_subtitles(video: Path, srt: Path, out: Path) -> Path:
 def mux_subtitles(video: Path, srt: Path, out: Path) -> Path:
     if not has_ffmpeg():
         raise RuntimeError("ffmpeg is required to mux subtitles but was not found in PATH.")
-    codec = "mov_text" if video.suffix.lower() == ".mp4" else "srt"
+    codec = "mov_text" if out.suffix.lower() == ".mp4" else "srt"
     cmd = [
         "ffmpeg", "-y", "-i", str(video), "-i", str(srt),
+        "-map", "0:v:0", "-map", "0:a?", "-map", "1:0",
         "-c", "copy", "-c:s", codec, "-metadata:s:s:0", "language=und",
         str(out),
     ]
@@ -524,7 +575,7 @@ def generate(media: Path | None = None, output_dir: Path | None = None,
              model: str = "base", language: str = "auto", fmt: str = "both",
              demo: bool = False, duration: float = 60.0, engine: str = "auto",
              device: str = "auto", compute_type: str = "default",
-            word_timestamps: bool = False, burn: bool = False,
+            word_timestamps: bool = True, burn: bool = False,
             mux: bool = False, overwrite: bool = False,
             chunk_seconds: float = 600.0,
             progress=None) -> dict:
@@ -539,6 +590,9 @@ def generate(media: Path | None = None, output_dir: Path | None = None,
         else:
             print(msg)
 
+    validate_options(model, language, fmt, engine, duration, chunk_seconds, demo)
+    if demo and (burn or mux):
+        raise ValueError("Demo captions cannot be burned or muxed into a real video.")
     output_dir = Path(output_dir or "outputs")
     output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -553,13 +607,14 @@ def generate(media: Path | None = None, output_dir: Path | None = None,
         if media.suffix.lower() not in SUPPORTED_MEDIA:
             raise ValueError(f"Unsupported file type: {media.suffix}. "
                              f"Supported: {sorted(SUPPORTED_MEDIA)}")
+        if (burn or mux) and media.suffix.lower() not in SUPPORTED_VIDEO:
+            raise ValueError("Burn/mux requires a video file.")
         stem = media.stem
 
         chosen = pick_engine(engine)
-        if chosen == "demo":
-            log("No Whisper engine installed (falling back to demo captions.)")
-            log("Install one with:  pip install faster-whisper")
-            cues, meta = demo_cues(duration=duration, language=language)
+        if chosen == "unavailable":
+            raise RuntimeError("No transcription engine installed. Install faster-whisper. "
+                               "Sample captions are only available with explicit --demo.")
         elif chosen == "faster-whisper":
             log(f"Transcribing with faster-whisper ({model})...")
             cues, meta = transcribe_faster_whisper(
@@ -590,17 +645,17 @@ def generate(media: Path | None = None, output_dir: Path | None = None,
         log(f"JSON -> {p}")
 
     if (burn or mux) and media is not None and not demo:
-        srt_path = Path(outputs["files"].get("srt", "")) or None
+        srt_path = Path(outputs["files"]["srt"]) if "srt" in outputs["files"] else None
         if srt_path is None:
             srt_path = write_srt(cues, output_dir / f"{stem}.srt")
             outputs["files"]["srt"] = str(srt_path)
         if burn:
-            out = output_dir / f"{stem}_burned{media.suffix}"
+            out = output_dir / f"{stem}_burned.mp4"
             log(f"Burning captions into video -> {out}")
             burn_subtitles(media, srt_path, out)
             outputs["files"]["burned_video"] = str(out)
         if mux:
-            out = output_dir / f"{stem}_subtitled{media.suffix}"
+            out = output_dir / f"{stem}_subtitled.mkv"
             log(f"Muxing subtitle track -> {out}")
             mux_subtitles(media, srt_path, out)
             outputs["files"]["subtitled_video"] = str(out)
@@ -624,7 +679,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("-m", "--model", default="base", choices=MODELS,
                    help="Whisper model size (bigger = more accurate, slower)")
     p.add_argument("-l", "--language", default="auto",
-                   help="Language code (e.g. ckb, en, ar) or 'auto' to detect")
+                   help="Language code (e.g. en, ar, fa) or 'auto' to detect")
     p.add_argument("-f", "--format", default="both",
                    choices=["srt", "vtt", "json", "both"], help="Subtitle format")
     p.add_argument("--engine", default="auto",
@@ -633,7 +688,7 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--device", default="auto", help="Device: auto/cpu/cuda")
     p.add_argument("--compute-type", default="default",
                    help="Compute type for faster-whisper (default/int8/float16...)")
-    p.add_argument("--word-timestamps", action="store_true",
+    p.add_argument("--word-timestamps", action=argparse.BooleanOptionalAction, default=True,
                    help="Use word-level timestamps (slower, more precise)")
     p.add_argument("--chunk-seconds", type=float, default=600.0,
                    help="Split long videos into chunks of N seconds for transcription "

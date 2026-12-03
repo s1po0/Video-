@@ -1,44 +1,38 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Auto Subtitle</string>
-
-    <!-- Main screen -->
-    <string name="server_url_hint">ئادریسی سەرچاوە: http://192.168.x.x:5000</string>
-    <string name="server_url_label">سەرچاوە (Server URL)</string>
-    <string name="save_server">پاشەكشە (Save)</string>
-    <string name="cancel">وەستاند (Cancel)</string>
-    <string name="pick_file">هەڵبژاردنی ڤیدیۆ (Choose video)</string>
-    <string name="no_file">تکایە ڤیدیۆیەک هەڵبژێرە (choose a file)</string>
-    <string name="file_chosen">ڤیدیۆ هەڵبژێردراوە (file chosen)</string>
-
-    <string name="language">زمان (Language)</string>
-    <string name="model">مۆدێل (Model)</string>
-    <string name="format">فۆرمات (Format)</string>
-    <string name="chunk_size">بڕی کۆتا (Chunk sec)</string>
-    <string name="demo">نەخشە (Demo)</string>
-    <string name="burn">سووتاندن (Burn)</string>
-    <string name="mux">تێکەڵ (Mux)</string>
-    <string name="duration">ماوەی نەخشە (Demo length)</string>
-
-    <string name="generate">دروستکردن (Generate Captions)</string>
-    <string name="generating">دروستکردن... (working)</string>
-    <string name="done">تەواو بوو (Done)</string>
-    <string name="error_prefix">هەڵە: (Error: )</string>
-
-    <string name="cues_title">سەبەتایتەکان (Captions)</string>
-    <string name="downloads_title">داگرتن (Downloads)</string>
-    <string name="play_video">بینینی ڤیدیۆ (Play video)</string>
-    <string name="no_cues">هێشتا سەبەتەیت لەبەرە (no captions yet)</string>
-
-    <!-- Player -->
+    <string name="app_description">قسەکانی ڤیدیۆ بکە بە ژێرنووس، بە هەمان زمان و بێ وەرگێڕان.</string>
+    <string name="server_url_hint">http://192.168.x.x:5000</string>
+    <string name="server_url_label">ناونیشانی سێرڤەری دەنگ‌ناسین</string>
+    <string name="server_notice">ڤیدیۆکە بۆ ئەم سێرڤەرە دەنێردرێت؛ تەنها سێرڤەری متمانەپێکراو بەکاربهێنە. ئەپەکە ئۆفلاین نییە. بۆ ئینتەرنێت HTTPS بەکاربهێنە.</string>
+    <string name="check_server">پشکنینی پەیوەندی</string>
+    <string name="checking_server">پشکنینی سێرڤەر…</string>
+    <string name="server_ready">سێرڤەر ئامادەیە؛ مۆدێل لە یەکەم بەکارهێناندا ڕەنگە دابگیرێت.</string>
+    <string name="server_not_ready">سێرڤەر ئامادە نییە. faster-whisper و ffmpeg لەسەر سێرڤەر دابمەزرێنە.</string>
+    <string name="pick_file">هەڵبژاردنی ڤیدیۆ یان دەنگ</string>
+    <string name="no_file">هێشتا فایلێک هەڵنەبژێردراوە.</string>
+    <string name="language">زمانی قسەکانی ڤیدیۆ</string>
+    <string name="language_notice">Whisperی ئاسایی کوردی سۆرانی و کورمانجی پشتگیری ناکات؛ هەڵبژاردنی خۆکاریش ئەمە چارەسەر ناکات.</string>
+    <string name="model">مۆدێلی دەنگ‌ناسین</string>
+    <string name="model_notice">base خێراترە؛ small و medium زۆرجار وردترن بەڵام RAM و کاتی زیاتر دەوێت. ئەنجامەکان پێداچوونەوەیان پێویستە.</string>
+    <string name="format">فۆرماتی ژێرنووس</string>
+    <string name="chunk_size">بەشی دەنگ بە چرکە (١٠–٣٦٠٠؛ ٠ = هەموو فایلەکە)</string>
+    <string name="burn">دروستکردنی MP4 بە ژێرنووسی جێگیر (هێواشترە)</string>
+    <string name="mux">زیادکردنی تراکی ژێرنووس بۆ MKV</string>
+    <string name="generate">دروستکردنی ژێرنووس</string>
+    <string name="uploading">ناردنی فایل… تکایە ئەپەکە کراوە بهێڵەوە.</string>
+    <string name="generating">دەنگ‌ناسین و کات‌بەندی…</string>
+    <string name="done">ژێرنووس ئامادەیە</string>
+    <string name="no_speech">هیچ قسەیەکی ناسراوە نەدۆزرایەوە.</string>
+    <string name="error_prefix">هەڵە:</string>
+    <string name="retry_job">بەردەوامبوون لە پشکنینی ئەنجام</string>
+    <string name="cues_title">ژێرنووسەکان · دەست لە دێڕێک بدە بۆ بینین</string>
+    <string name="play_video">بینینی ڤیدیۆ لەگەڵ ژێرنووس</string>
+    <string name="no_cues">هێشتا ژێرنووسێک نییە.</string>
     <string name="cc">CC</string>
-    <string name="caption_on_off">کردن/وەستاندی سەبەتەیت (caption on/off)</string>
-
-    <!-- Download names -->
-    <string name="dl_srt">SRT</string>
-    <string name="dl_vtt">VTT</string>
-    <string name="dl_json">JSON</string>
-
-    <string name="saved">سڕمپ بوو (Saved)</string>
-    <string name="downloaded">دابەزاند (Downloaded)</string>
+    <string name="caption_on_off">پیشاندان یان شاردنەوەی ژێرنووس</string>
+    <string name="playback_error">نەتوانرا ڤیدیۆکە بکرێتەوە. پەیوەندی بە سێرڤەر و فۆرماتی ڤیدیۆکە بپشکنە؛ MP4/H.264 بگونجێنە.</string>
+    <string name="save_file">پاشەکەوتکردنی</string>
+    <string name="saving">پاشەکەوتکردنی فایل…</string>
+    <string name="downloaded">فایلەکە لە شوێنی هەڵبژێردراو پاشەکەوت کرا.</string>
 </resources>
