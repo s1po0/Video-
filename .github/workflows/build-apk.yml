@@ -176,12 +176,13 @@ jobs:
       - name: Surface failures without relying on external log downloads
         if: failure()
         run: |
-          grep -Ei 'error:|Error|Exception|not found|FAILED|Assertion' .ci/*.log | head -20 | while IFS= read -r line; do echo "::error::$line"; done
+          grep -Ei -A6 'error:|CMake Error|Exception|undefined reference|AssertionError' .ci/*.log | head -60 | while IFS= read -r line; do echo "::error::$line"; done
       - name: Upload ARM benchmark evidence
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: arm-native-benchmark
+          include-hidden-files: true
           path: |
             .ci/*.txt
             .ci/*.log
