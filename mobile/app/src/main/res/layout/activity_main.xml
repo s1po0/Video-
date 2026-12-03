@@ -44,7 +44,13 @@
             android:layout_width="match_parent" android:layout_height="wrap_content" android:max="100" android:progressTint="@color/red" />
         <TextView android:id="@+id/status" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/ready_to_start" android:textColor="@color/text" android:accessibilityLiveRegion="polite"
-            android:paddingTop="8dp" android:paddingBottom="8dp" android:textIsSelectable="true" />
+            android:paddingTop="8dp" android:paddingBottom="8dp" android:textIsSelectable="false" android:longClickable="false" />
+        <com.google.android.material.button.MaterialButton android:id="@+id/copyStatus"
+            style="@style/Widget.MaterialComponents.Button.OutlinedButton"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/copy_status" android:textAllCaps="false"
+            android:textColor="@color/button_text" app:backgroundTint="@color/panel2"
+            app:strokeColor="@color/muted" android:visibility="gone" />
         <Button android:id="@+id/cancelJob" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/cancel" android:visibility="gone" />
         <Button android:id="@+id/playVideo" android:layout_width="match_parent" android:layout_height="wrap_content"

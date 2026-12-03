@@ -32,7 +32,7 @@ public class MainActivity extends AppCompatActivity {
     private ModelFiles models;
     private Spinner model, language;
     private TextView status, filename, modelStatus, noCues;
-    private Button generate, prepare, importModel, pick, cancel, play, reset;
+    private Button generate, prepare, importModel, pick, cancel, play, reset, copyStatus;
     private ProgressBar progress;
     private LinearLayout exports;
     private CaptionAdapter captions;
@@ -54,6 +54,12 @@ public class MainActivity extends AppCompatActivity {
         models = new ModelFiles(this);
         LocalJobs.initialize(this);
         status = findViewById(R.id.status); filename = findViewById(R.id.fileName);
+        StatusText.configure(status);
+        copyStatus = findViewById(R.id.copyStatus);
+        copyStatus.setOnClickListener(v -> {
+            StatusText.copy(this, status.getText());
+            Toast.makeText(this, R.string.status_copied, Toast.LENGTH_SHORT).show();
+        });
         modelStatus = findViewById(R.id.modelStatus); noCues = findViewById(R.id.noCues);
         generate = findViewById(R.id.generate); prepare = findViewById(R.id.prepareModel);
         importModel = findViewById(R.id.importModel); pick = findViewById(R.id.pickFile);
@@ -163,6 +169,8 @@ public class MainActivity extends AppCompatActivity {
         generate.setEnabled(!busy); prepare.setEnabled(!busy); importModel.setEnabled(!busy);
         pick.setEnabled(!busy); model.setEnabled(!busy); language.setEnabled(!busy);
         reset.setEnabled(!busy);
+        copyStatus.setEnabled(true);
+        copyStatus.setVisibility(state.stage.equals("idle") ? View.GONE : View.VISIBLE);
         cancel.setVisibility(state.active() ? View.VISIBLE : View.GONE); cancel.setEnabled(state.active());
         progress.setIndeterminate(busy && state.percent < 0);
         progress.setProgress(Math.max(0, state.percent));
@@ -243,7 +251,7 @@ public class MainActivity extends AppCompatActivity {
         sessionGeneration++; // Pending read/export callbacks must not resurrect the old session.
         reset.setEnabled(false); generate.setEnabled(false); prepare.setEnabled(false);
         importModel.setEnabled(false); pick.setEnabled(false); model.setEnabled(false); language.setEnabled(false);
-        play.setEnabled(false);
+        play.setEnabled(false); copyStatus.setEnabled(false);
         status.setText(R.string.resetting);
         io.execute(() -> {
             String problem = null;
@@ -264,15 +272,21 @@ public class MainActivity extends AppCompatActivity {
         });
     }
     private void sessionError(long generation, String detail) {
-        ui.post(() -> { if (!destroyed && !resetting && generation == sessionGeneration)
-            status.setText(getString(R.string.error_prefix) + " " + detail); });
+        ui.post(() -> { if (!destroyed && !resetting && generation == sessionGeneration) {
+            status.setText(getString(R.string.error_prefix) + " " + detail);
+            copyStatus.setVisibility(View.VISIBLE);
+        } });
     }
     private void openPlayer(double start) {
         if (resultId != null) startActivity(new Intent(this, PlayerActivity.class)
                 .putExtra("result_id", resultId).putExtra("start", start));
     }
     private void error(String detail) {
-        if (!destroyed) ui.post(() -> status.setText(getString(R.string.error_prefix) + " " + detail));
+        if (!destroyed) ui.post(() -> {
+            if (destroyed) return;
+            status.setText(getString(R.string.error_prefix) + " " + detail);
+            copyStatus.setVisibility(View.VISIBLE);
+        });
     }
     @Override protected void onResume() { super.onResume(); foreground = true; ui.removeCallbacks(refresh); ui.post(refresh); }
     @Override protected void onPause() { foreground = false; ui.removeCallbacks(refresh); super.onPause(); }

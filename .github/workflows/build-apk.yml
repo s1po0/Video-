@@ -84,6 +84,14 @@ jobs:
 
   device-smoke:
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - api-level: 29
+            target: default
+          - api-level: 35
+            target: google_apis
     runs-on: ubuntu-24.04
     timeout-minutes: 25
     steps:
@@ -109,9 +117,9 @@ jobs:
       - name: Real offline recognition on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 29
+          api-level: ${{ matrix.api-level }}
           arch: x86_64
-          target: default
+          target: ${{ matrix.target }}
           disable-animations: true
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 3072
           script: |
@@ -128,5 +136,5 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: local-recognition-device-test
+          name: local-recognition-device-test-api-${{ matrix.api-level }}
           path: .ci/device-test.log

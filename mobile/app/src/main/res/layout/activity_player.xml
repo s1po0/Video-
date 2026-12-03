@@ -16,6 +16,8 @@
             android:layout_height="match_parent" />
         <TextView
             android:id="@+id/caption"
+            android:textIsSelectable="false"
+            android:longClickable="false"
             android:textDirection="firstStrong"
             android:layout_marginBottom="56dp"
             android:layout_width="match_parent"

@@ -61,6 +61,7 @@ public class SessionResetTest {
             scenario.onActivity(activity -> {
                 assertEquals(0, ((ProgressBar) activity.findViewById(R.id.progress)).getProgress());
                 assertEquals(View.GONE, activity.findViewById(R.id.playVideo).getVisibility());
+                assertEquals(View.GONE, activity.findViewById(R.id.copyStatus).getVisibility());
                 assertEquals(0, ((LinearLayout) activity.findViewById(R.id.downloads)).getChildCount());
                 assertEquals(activity.getString(R.string.no_file), ((TextView) activity.findViewById(R.id.fileName)).getText().toString());
                 assertEquals(activity.getString(R.string.ready_to_start), ((TextView) activity.findViewById(R.id.status)).getText().toString());

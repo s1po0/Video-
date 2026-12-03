@@ -70,3 +70,17 @@ def test_reset_is_persisted_and_does_not_delete_models():
     style = (ROOT / 'res/values/themes.xml').read_text()
     assert '<item name="colorOnPrimary">#ffffff</item>' in style
     assert '@color/button_text' in style
+
+
+def test_live_status_does_not_use_android_smart_selection():
+    root = ET.parse(ROOT / 'res/layout/activity_main.xml').getroot()
+    status = next(element for element in root.iter() if element.get(ANDROID + 'id') == '@+id/status')
+    assert status.get(ANDROID + 'textIsSelectable') == 'false'
+    assert status.get(ANDROID + 'longClickable') == 'false'
+    helper = (ROOT / 'java/com/example/autosubtitle/StatusText.java').read_text()
+    assert 'setTextClassifier(TextClassifier.NO_OP)' in helper
+    assert 'setTextIsSelectable(false)' in helper
+    assert 'ClipData.newPlainText' in helper
+    main = (ROOT / 'java/com/example/autosubtitle/MainActivity.java').read_text()
+    assert 'StatusText.configure(status)' in main
+    assert 'StatusText.copy(this, status.getText())' in main

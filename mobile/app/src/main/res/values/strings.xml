@@ -43,4 +43,6 @@
     <string name="reset_confirm">بەڵێ، پاکی بکەرەوە</string>
     <string name="keep_session">نەخێر، بیهێڵەوە</string>
     <string name="resetting">پاککردنەوەی ژێرنووس و ئەنجامەکان…</string>
+    <string name="copy_status">کۆپیکردنی پەیام</string>
+    <string name="status_copied">پەیامەکە کۆپی کرا.</string>
 </resources>

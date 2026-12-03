@@ -42,6 +42,7 @@ public class PlayerActivity extends AppCompatActivity {
         setContentView(R.layout.activity_player);
         video = findViewById(R.id.video);
         caption = findViewById(R.id.caption);
+        StatusText.configure(caption);
         Button cc = findViewById(R.id.ccBtn);
         position = state == null ? (int) (getIntent().getDoubleExtra("start", 0) * 1000)
                 : state.getInt("position");
