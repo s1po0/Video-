@@ -1,4 +1,4 @@
-# Auto Subtitle 3.0 — Standalone Android
+# Auto Subtitle 3.2 — Standalone Android
 
 This version **does not require a server**. The app downloads the official multilingual
 Whisper `base` (142 MiB, recommended) or `tiny` (75 MiB, faster) model once, then processes
@@ -34,6 +34,21 @@ The interface is Sorani, but the bundled stock Whisper models do **not** support
 speech (`ckb`, `kmr`, `ku`). English, Arabic, Persian, Turkish and other listed supported
 languages can be transcribed in the original language. No translation or synthetic/demo
 captions. Accuracy depends on language, noise and model; review the output.
+
+## Reset and status-copy safety
+
+Tap **Reset**, confirm, and the selected file, progress, generated private caption results,
+play/download buttons and saved result pointers are cleared. Already exported files,
+the original media, downloaded models and language/model preferences are retained. Stop
+an active job with Cancel first; Reset is disabled while starting/processing. Result-read
+and export callbacks from the old session are invalidated so they cannot repopulate it.
+
+Live status and playback caption text are deliberately **not text-selectable** and use
+`TextClassifier.NO_OP`. This avoids the Android smart-selection animation's null-Layout
+path seen in the reported crash. Use **Copy status** to copy an immutable message snapshot
+without selection handles. Reset hides that button as well. This workaround is tested on
+Android 10/15 emulators; the original manufacturer's exact failure has not been reproduced
+on the user's physical device.
 
 ## Implementation
 
@@ -71,6 +86,8 @@ For an owner-signed release, create a **private** key using
 ignored `mobile/signing.properties`, fill it locally and run `bash mobile/build_apk.sh`.
 Never use the old exposed development key from Git history. Debug APKs are for testing;
 changing signing keys may require uninstalling an older installation (export data first).
+Uninstalling clears cached models and private captions; models must then be downloaded/imported
+again. Reset is different: it keeps the models.
 
 ## Limitations / privacy
 

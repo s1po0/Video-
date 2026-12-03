@@ -1,4 +1,4 @@
-# Verification and acceptance — standalone Android 3.0
+# Verification and acceptance — standalone Android 3.2
 
 ## Automated checks
 
@@ -33,7 +33,13 @@ Unicode line wrapping and overlap de-duplication. Lint and compilation are separ
 8. Verifies the native cancellation path. The instrumentation report must say `OK`;
    the `adb` process exit code alone is not treated as proof of test success.
 
-This tests one known recording/model/device combination, **not** general accuracy,
+The same suite now runs on Android 10 (API 29) and Android 15 (API 35). Additional
+instrumentation tests click the real Reset/confirmation UI, verify empty state after
+Activity recreation, preserve model/original/export sentinels, reject reset during an
+active job, check readable button text and non-duplicated completion messages, stress
+changing display-only status text, and copy a status snapshot without text selection.
+
+This tests one known recording/model on those emulator configurations, **not** general accuracy,
 ARM-phone performance, foreground service lifecycle, or all Android codec implementations.
 A configured test is not a passing test: see VERIFICATION.md for completed run results.
 
