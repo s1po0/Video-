@@ -7,13 +7,18 @@ final class PcmWindow {
     interface Consumer { void accept(float[] samples, double offsetSeconds, boolean last) throws Exception; }
     static final int RATE = 16000, WINDOW = 30 * RATE, OVERLAP = RATE;
     private final Consumer consumer;
-    private final float[] buffer = new float[WINDOW];
+    private final int window;
+    private final float[] buffer;
     private int used;
     private long emitted, inputFrame = -1;
     private double nextOutput, ratio, firstTimestamp;
     private float previous;
     private boolean hasNewAudio, started;
-    PcmWindow(Consumer consumer) { this.consumer = consumer; }
+    PcmWindow(Consumer consumer) { this(consumer, 30); }
+    PcmWindow(Consumer consumer, int seconds) {
+        if (seconds < 5 || seconds > 30) throw new IllegalArgumentException("Window must be 5–30 seconds");
+        this.consumer = consumer; this.window = seconds * RATE; this.buffer = new float[window];
+    }
     void configure(int sampleRate, double timestamp) {
         if (started) throw new IllegalStateException("Audio format changed mid-stream.");
         if (sampleRate < 8000 || sampleRate > 192000) throw new IllegalArgumentException("Unsupported audio sample rate.");
@@ -40,11 +45,11 @@ final class PcmWindow {
     private void put(float sample) throws Exception {
         buffer[used++] = sample;
         hasNewAudio = true;
-        if (used == WINDOW) {
+        if (used == window) {
             consumer.accept(Arrays.copyOf(buffer, used), firstTimestamp + emitted / (double) RATE, false);
-            System.arraycopy(buffer, WINDOW - OVERLAP, buffer, 0, OVERLAP);
+            System.arraycopy(buffer, window - OVERLAP, buffer, 0, OVERLAP);
             used = OVERLAP;
-            emitted += WINDOW - OVERLAP;
+            emitted += window - OVERLAP;
             hasNewAudio = false;
         }
     }

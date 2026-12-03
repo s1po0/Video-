@@ -49,4 +49,13 @@ public class LocalCaptionTest {
         assertEquals(2, collector.cues.size());
         assertTrue(collector.cues.get(0).end <= collector.cues.get(1).start);
     }
+    @Test public void turboWindowsAreTwentySecondsWithOriginalTimelineAndOverlap() throws Exception {
+        List<Double> offsets = new ArrayList<>(); List<Integer> sizes = new ArrayList<>();
+        PcmWindow window = new PcmWindow((pcm, offset, last) -> { offsets.add(offset); sizes.add(pcm.length); }, 20);
+        window.configure(16000, 5);
+        for (int i = 0; i < 44 * 16000; i++) window.add(.1f);
+        window.finish();
+        assertEquals(Arrays.asList(5.0, 24.0, 43.0), offsets);
+        assertEquals(Arrays.asList(320000, 320000, 96000), sizes);
+    }
 }

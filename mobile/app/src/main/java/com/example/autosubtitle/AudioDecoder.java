@@ -22,6 +22,10 @@ final class AudioDecoder {
     }
     static void decode(Context context, Uri uri, double resumeSeconds, BooleanSupplier cancelled,
                        Duration duration, PcmWindow.Consumer consumer) throws Exception {
+        decode(context, uri, resumeSeconds, 30, cancelled, duration, consumer);
+    }
+    static void decode(Context context, Uri uri, double resumeSeconds, int windowSeconds, BooleanSupplier cancelled,
+                       Duration duration, PcmWindow.Consumer consumer) throws Exception {
         MediaExtractor extractor = new MediaExtractor();
         MediaCodec codec = null;
         boolean codecStarted = false;
@@ -46,7 +50,7 @@ final class AudioDecoder {
             int channels = format.getInteger(MediaFormat.KEY_CHANNEL_COUNT);
             int encoding = AudioFormat.ENCODING_PCM_16BIT;
             boolean inputEnded = false, outputEnded = false, configured = false;
-            PcmWindow window = new PcmWindow(consumer);
+            PcmWindow window = new PcmWindow(consumer, windowSeconds);
             MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
             long lastActivity = SystemClock.elapsedRealtime();
             while (!outputEnded) {

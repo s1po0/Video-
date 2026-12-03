@@ -84,7 +84,7 @@ public class LocalCaptionService extends Service {
             JobCheckpoint job = RESUME.equals(intent.getAction()) ? JobCheckpoint.read(this) :
                     (generate ? new JobCheckpoint(intent.getData(), intent.getStringExtra("model"),
                             intent.getStringExtra("language") == null ? "auto" : intent.getStringExtra("language"),
-                            intent.getStringExtra("name"), intent.getBooleanExtra("precise", false)) : null);
+                            intent.getStringExtra("name"), intent.getBooleanExtra("precise", false), intent.getBooleanExtra("turbo", true)) : null);
             String model = job == null ? intent.getStringExtra("model") : job.model;
             String language = job == null ? intent.getStringExtra("language") : job.language;
             if (language == null) language = "auto";
@@ -116,9 +116,9 @@ public class LocalCaptionService extends Service {
             LocalJobs.publish("decoding", 0, model, null);
             final long started = SystemClock.elapsedRealtime();
             final double resumedAt = job.nextSeconds;
-            final String engineDetail = model + " · " + WhisperBridge.BACKEND;
+            final String engineDetail = model + (job.turbo ? " · TURBO" : " · balanced") + " · " + WhisperBridge.BACKEND;
             final String[] liveDetail = {engineDetail};
-            if (!job.completed) AudioDecoder.decode(this, media, job.nextSeconds, cancelled::get,
+            if (!job.completed) AudioDecoder.decode(this, media, job.nextSeconds, job.turbo ? 20 : 30, cancelled::get,
                     seconds -> { duration = seconds; job.duration = seconds; }, (samples, start, last) -> {
                 check(); offset = start; span = samples.length / 16000.0;
                 // Digital silence must not become sample text or hallucinated filler.
@@ -127,7 +127,7 @@ public class LocalCaptionService extends Service {
                 if (Math.sqrt(energy / samples.length) >= .00001) {
                     LocalJobs.publish("transcribing", duration > 0 ? (int) Math.min(99, start * 100 / duration) : -1, liveDetail[0], null);
                     int threads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1));
-                    WhisperBridge.Segment[] result = WhisperBridge.transcribeConfigured(loaded, samples, selectedLanguage[0], threads, job.precise);
+                    WhisperBridge.Segment[] result = WhisperBridge.transcribeMode(loaded, samples, selectedLanguage[0], threads, job.precise, job.turbo);
                     check();
                     if (result.length > 0 && selectedLanguage[0].equals("auto")) selectedLanguage[0] = WhisperBridge.language(loaded);
                     collector.append(result, start, span);

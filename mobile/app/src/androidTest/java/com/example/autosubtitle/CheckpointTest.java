@@ -29,6 +29,10 @@ public class CheckpointTest {
             restored.completed = true; restored.save(app);
             assertTrue(JobCheckpoint.read(app).completed);
             assertEquals(2, JobCheckpoint.read(app).collector.cues.size());
+            JobCheckpoint turbo = new JobCheckpoint(restored.media, "tiny", "en", "turbo", true, true);
+            turbo.save(app);
+            assertTrue(JobCheckpoint.read(app).turbo);
+            assertFalse(JobCheckpoint.read(app).precise);
             SessionReset.clear(app);
             assertFalse(JobCheckpoint.exists(app));
         } finally { JobCheckpoint.clear(app); }

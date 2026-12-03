@@ -32,6 +32,10 @@
         <Spinner android:id="@+id/language" android:layout_width="match_parent" android:layout_height="48dp" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/language_notice" android:textColor="@color/muted" android:textSize="12sp" />
+        <CheckBox android:id="@+id/turboMode" android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/turbo_mode" android:textColor="@color/text" />
+        <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:text="@string/turbo_notice" android:textColor="@color/muted" android:textSize="12sp" />
         <CheckBox android:id="@+id/preciseTiming" android:layout_width="match_parent" android:layout_height="wrap_content"
             android:text="@string/precise_timing" android:textColor="@color/text" />
         <TextView android:layout_width="match_parent" android:layout_height="wrap_content"

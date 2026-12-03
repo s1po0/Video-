@@ -31,7 +31,7 @@ public class MainActivity extends AppCompatActivity {
     private SharedPreferences prefs;
     private ModelFiles models;
     private Spinner model, language;
-    private CheckBox preciseTiming;
+    private CheckBox preciseTiming, turbo;
     private Button resume;
     private TextView status, filename, modelStatus, noCues;
     private Button generate, prepare, importModel, pick, cancel, play, reset, copyStatus;
@@ -78,6 +78,14 @@ public class MainActivity extends AppCompatActivity {
         reset = findViewById(R.id.resetSession);
         preciseTiming = findViewById(R.id.preciseTiming);
         preciseTiming.setChecked(prefs.getBoolean("precise_timing", false));
+        turbo = findViewById(R.id.turboMode);
+        turbo.setChecked(prefs.getBoolean("turbo", true));
+        if (turbo.isChecked()) preciseTiming.setChecked(false);
+        preciseTiming.setEnabled(!turbo.isChecked());
+        turbo.setOnCheckedChangeListener((button, enabled) -> {
+            if (enabled) preciseTiming.setChecked(false);
+            preciseTiming.setEnabled(!enabled && !LocalJobs.get().active());
+        });
         resume = findViewById(R.id.resumeJob);
         resume.setOnClickListener(v -> start(LocalCaptionService.RESUME, null));
         findViewById(R.id.backgroundSettings).setOnClickListener(v -> new AlertDialog.Builder(this)
@@ -150,7 +158,7 @@ public class MainActivity extends AppCompatActivity {
     private void start(String action, Uri uri) {
         if (LocalJobs.get().active() || starting || resetting) return;
         prefs.edit().putInt("model", model.getSelectedItemPosition()).putInt("language", language.getSelectedItemPosition())
-                .putBoolean("precise_timing", preciseTiming.isChecked()).apply();
+                .putBoolean("precise_timing", preciseTiming.isChecked()).putBoolean("turbo", turbo.isChecked()).apply();
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 && !prefs.getBoolean("notification_asked", false)) {
             prefs.edit().putBoolean("notification_asked", true).apply();
@@ -158,7 +166,7 @@ public class MainActivity extends AppCompatActivity {
         }
         Intent intent = new Intent(this, LocalCaptionService.class).setAction(action)
                 .putExtra("model", selectedModel()).putExtra("language", LANGUAGE_CODES[language.getSelectedItemPosition()])
-                .putExtra("name", pickedName).putExtra("precise", preciseTiming.isChecked()).setData(uri);
+                .putExtra("name", pickedName).putExtra("precise", preciseTiming.isChecked()).putExtra("turbo", turbo.isChecked()).setData(uri);
         try {
             starting = true;
             startVersion = LocalJobs.get().version;
@@ -195,7 +203,7 @@ public class MainActivity extends AppCompatActivity {
         boolean busy = state.active() || starting;
         generate.setEnabled(!busy); prepare.setEnabled(!busy); importModel.setEnabled(!busy);
         pick.setEnabled(!busy); model.setEnabled(!busy); language.setEnabled(!busy);
-        reset.setEnabled(!busy); preciseTiming.setEnabled(!busy);
+        reset.setEnabled(!busy); turbo.setEnabled(!busy); preciseTiming.setEnabled(!busy && !turbo.isChecked());
         resume.setVisibility(!busy && JobCheckpoint.exists(this) ? View.VISIBLE : View.GONE);
         resume.setEnabled(!busy);
         copyStatus.setEnabled(true);

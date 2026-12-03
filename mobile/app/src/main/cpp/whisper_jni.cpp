@@ -51,8 +51,8 @@ Java_com_example_autosubtitle_WhisperBridge_close(JNIEnv *, jclass, jlong handle
     if (engine) { whisper_free(engine->ctx); delete engine; }
 }
 extern "C" JNIEXPORT jobjectArray JNICALL
-Java_com_example_autosubtitle_WhisperBridge_transcribeConfigured(JNIEnv * env, jclass, jlong handle,
-        jfloatArray audio, jstring language, jint threads, jboolean precise) {
+Java_com_example_autosubtitle_WhisperBridge_transcribeMode(JNIEnv * env, jclass, jlong handle,
+        jfloatArray audio, jstring language, jint threads, jboolean precise, jboolean turbo) {
     auto * engine = reinterpret_cast<Engine *>(handle);
     if (!engine || !audio || !language) { error(env, "Invalid speech engine input."); return nullptr; }
     const char * lang = env->GetStringUTFChars(language, nullptr);
@@ -66,14 +66,19 @@ Java_com_example_autosubtitle_WhisperBridge_transcribeConfigured(JNIEnv * env, j
     params.language = lang;
     params.no_context = true;
     params.no_timestamps = false;
-    params.token_timestamps = precise;
-    params.split_on_word = precise;
-    params.max_len = precise ? 42 : 0;
+    params.token_timestamps = precise && !turbo;
+    params.split_on_word = precise && !turbo;
+    params.max_len = precise && !turbo ? 42 : 0;
     params.greedy.best_of = 1;
-    // Keep upstream quality-recovery fallback in BOTH modes. Disabling it in
-    // v3.3's fast profile could return bad text on difficult film dialogue.
-    // Speed now comes from FP16 kernels / omitting token alignment, not that tradeoff.
-    params.temperature_inc = 0.2f;
+    // Balanced retains upstream quality recovery. Explicit Turbo trades that
+    // recovery and some padding/context for speed, with a visible quality warning.
+    params.temperature_inc = turbo ? 0.0f : 0.2f;
+    if (turbo) {
+        // Avoid encoding unused 30s padding. 1s margin, 64-frame alignment, >=5.12s.
+        // Input windows are <=20s in Turbo. Never truncate audio to fit this context.
+        int needed = (env->GetArrayLength(audio) + 319) / 320 + 50;
+        params.audio_ctx = std::min(whisper_n_audio_ctx(engine->ctx), std::max(256, ((needed + 63) / 64) * 64));
+    }
     params.print_progress = params.print_realtime = params.print_timestamps = false;
     params.print_special = false;
     params.suppress_nst = true;

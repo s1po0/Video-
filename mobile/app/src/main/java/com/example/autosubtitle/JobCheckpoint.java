@@ -12,16 +12,19 @@ final class JobCheckpoint {
     final Uri media;
     final String model, name;
     String language;
-    final boolean precise;
+    final boolean precise, turbo;
     double nextSeconds, duration;
     boolean completed;
     final CaptionFiles.Collector collector = new CaptionFiles.Collector();
     JobCheckpoint(Uri media, String model, String language, String name, boolean precise) {
+        this(media, model, language, name, precise, false);
+    }
+    JobCheckpoint(Uri media, String model, String language, String name, boolean precise, boolean turbo) {
         if (media == null || !("content".equals(media.getScheme()) || "file".equals(media.getScheme())))
             throw new IllegalArgumentException("Select a local video or audio document.");
         if (!("base".equals(model) || "tiny".equals(model))) throw new IllegalArgumentException("Invalid model.");
         this.media = media; this.model = model; this.language = language;
-        this.name = name == null ? "video" : name; this.precise = precise;
+        this.name = name == null ? "video" : name; this.precise = precise && !turbo; this.turbo = turbo;
     }
     private static AtomicFile store(Context context) { return new AtomicFile(new File(context.getFilesDir(), "caption-checkpoint.json")); }
     static synchronized boolean exists(Context context) {
@@ -31,7 +34,7 @@ final class JobCheckpoint {
     static synchronized void clear(Context context) { store(context).delete(); }
     synchronized void save(Context context) throws Exception {
         JSONObject json = new JSONObject().put("media", media.toString()).put("model", model)
-                .put("language", language).put("name", name).put("precise", precise)
+                .put("language", language).put("name", name).put("precise", precise).put("turbo", turbo)
                 .put("completed", completed).put("next", nextSeconds).put("duration", duration).put("cues", cues());
         synchronized (JobCheckpoint.class) {
             AtomicFile file = store(context); FileOutputStream out = null;
@@ -50,7 +53,7 @@ final class JobCheckpoint {
         try (InputStream in = store(context).openRead()) {
             JSONObject json = new JSONObject(LocalJobs.read(in));
             JobCheckpoint job = new JobCheckpoint(Uri.parse(json.getString("media")), json.getString("model"),
-                    json.getString("language"), json.optString("name", "video"), json.optBoolean("precise", false));
+                    json.getString("language"), json.optString("name", "video"), json.optBoolean("precise", false), json.optBoolean("turbo", false));
             job.completed = json.optBoolean("completed", false);
             job.nextSeconds = json.getDouble("next"); job.duration = json.getDouble("duration");
             if (!Double.isFinite(job.nextSeconds) || !Double.isFinite(job.duration) || job.nextSeconds < 0 || job.duration < 0)

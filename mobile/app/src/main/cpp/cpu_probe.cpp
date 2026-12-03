@@ -12,3 +12,12 @@ Java_com_example_autosubtitle_NativeCpu_readCapabilities(JNIEnv *, jclass) {
     return 0;
 #endif
 }
+
+extern "C" JNIEXPORT jlong JNICALL
+Java_com_example_autosubtitle_NativeCpu_readCapabilities2(JNIEnv *, jclass) {
+#if defined(__aarch64__) && defined(__linux__)
+    return static_cast<jlong>(getauxval(AT_HWCAP2));
+#else
+    return 0;
+#endif
+}

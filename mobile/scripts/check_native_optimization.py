@@ -21,23 +21,24 @@ for path in databases:
         source = pathlib.Path(entry['file']).name
         args = entry.get('arguments') or shlex.split(entry['command'])
         accelerated = any('armv8-a+fp16' in a for a in args)
-        is_variant = any('_fp16.dir' in a for a in args)
+        variant = 'i8mm' if any('_i8mm.dir' in a for a in args) else 'fp16' if any('_fp16.dir' in a for a in args) else 'portable'
+        modern = any('+dotprod+i8mm' in a for a in args)
         if source == 'cpu_probe.cpp' and any(a.startswith(('-march=', '-mcpu=')) for a in args):
             raise SystemExit('::error::Optional ISA flags leaked into baseline CPU probe')
         if source not in sources:
             continue
         abi = next((p for p in path.parts if p in ('arm64-v8a', 'x86_64')), 'unknown')
-        if accelerated != (is_variant and abi == 'arm64-v8a'):
+        if accelerated != (variant != 'portable' and abi == 'arm64-v8a') or modern != (variant == 'i8mm'):
             raise SystemExit(f'::error::Unsafe or missing ARM variant flags: {entry}')
         levels = [a for a in args if re.fullmatch(r'-O[0-3sgz]|-Ofast', a)]
         if not levels or levels[-1] != '-O3':
             raise SystemExit(f'::error::Unoptimized inference kernel: {path}: {source}: {levels}; entry={entry}')
         abi = next((p for p in path.parts if p in ('arm64-v8a', 'x86_64')), 'unknown')
-        checked.add((config, abi, source, is_variant))
-        print(f'::notice::OPTIMIZED_KERNEL {config} {abi} fp16={is_variant} {source}: {levels}')
+        checked.add((config, abi, source, variant))
+        print(f'::notice::OPTIMIZED_KERNEL {config} {abi} variant={variant} {source}: {levels}')
 if not configs:
     raise SystemExit('::error::No actual native compile configurations found')
 expected = {(config, abi, source, fp16) for config in configs for abi in ('arm64-v8a', 'x86_64')
-            for source in sources for fp16 in ((False, True) if abi == 'arm64-v8a' else (False,))}
+            for source in sources for fp16 in (('portable', 'fp16', 'i8mm') if abi == 'arm64-v8a' else ('portable',))}
 if not expected <= checked:
     raise SystemExit(f'::error::Missing native compile-command evidence: {expected - checked}; available databases: {databases}')
