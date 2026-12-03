@@ -57,7 +57,9 @@ jobs:
           fi
       - name: Verify optimized C and C++ inference kernels in installable debug build
         working-directory: mobile
-        run: python3 scripts/check_native_optimization.py
+        run: |
+          python3 scripts/check_native_optimization.py
+          python3 scripts/check_apk_native.py
       - name: Upload installable test APK
         uses: actions/upload-artifact@v4
         with:

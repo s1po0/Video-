@@ -156,7 +156,8 @@ public class LocalCaptionService extends Service {
             double audioSeconds = Math.max(0, duration - resumedAt);
             String metrics = String.format(java.util.Locale.ROOT, "%s · %.1f s / %.1f s audio · RTF %.2f",
                     engineDetail, seconds, audioSeconds, audioSeconds > 0 ? seconds / audioSeconds : 0);
-            getSharedPreferences("local_captions", MODE_PRIVATE).edit().putString("last_performance", metrics).apply();
+            if (audioSeconds > 0) getSharedPreferences("local_captions", MODE_PRIVATE).edit().putString("last_performance", metrics).apply();
+            else metrics = engineDetail + " · restored export (no new audio)";
             detail = (collector.cues.isEmpty() ? getString(R.string.no_speech) : getString(R.string.done)) + "\n" + metrics;
         } catch (Exception | LinkageError e) {
             boolean stopped = cancelled.get() || e instanceof CancellationException;
