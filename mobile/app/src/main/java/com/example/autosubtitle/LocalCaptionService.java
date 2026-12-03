@@ -116,6 +116,7 @@ public class LocalCaptionService extends Service {
             LocalJobs.publish("decoding", 0, model, null);
             final long started = SystemClock.elapsedRealtime();
             final double resumedAt = job.nextSeconds;
+            final String[] liveDetail = {model};
             if (!job.completed) AudioDecoder.decode(this, media, job.nextSeconds, cancelled::get,
                     seconds -> { duration = seconds; job.duration = seconds; }, (samples, start, last) -> {
                 check(); offset = start; span = samples.length / 16000.0;
@@ -123,7 +124,7 @@ public class LocalCaptionService extends Service {
                 double energy = 0;
                 for (float sample : samples) energy += sample * sample;
                 if (Math.sqrt(energy / samples.length) >= .00001) {
-                    LocalJobs.publish("transcribing", duration > 0 ? (int) Math.min(99, start * 100 / duration) : -1, model, null);
+                    LocalJobs.publish("transcribing", duration > 0 ? (int) Math.min(99, start * 100 / duration) : -1, liveDetail[0], null);
                     int threads = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors() - 1));
                     WhisperBridge.Segment[] result = WhisperBridge.transcribeConfigured(loaded, samples, selectedLanguage[0], threads, job.precise);
                     check();
@@ -139,6 +140,7 @@ public class LocalCaptionService extends Service {
                 String timing = processed > 0 ? String.format(java.util.Locale.ROOT,
                         "%s · RTF %.2f · ETA ~%d min", model, elapsed / processed,
                         Math.round(Math.max(0, duration - job.nextSeconds) * elapsed / processed / 60)) : model;
+                liveDetail[0] = timing;
                 LocalJobs.publish("transcribing", duration > 0 ? (int) Math.min(99, job.nextSeconds * 100 / duration) : -1, timing, null);
             });
             check();
