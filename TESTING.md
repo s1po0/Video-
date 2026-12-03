@@ -112,3 +112,14 @@ Use a private owner release-signing key, not a random debug certificate or the p
 exposed historical key. Review thermal/performance behavior on representative phones,
 Android version/foreground-service limits, model-host availability, storage management,
 privacy disclosures and model accuracy. See mobile/README.md for current limitations.
+
+
+## Persistent release signing (3.5.1)
+
+Run `.venv/bin/python -m pytest tests/test_release_signing.py -q` for public-policy
+tests: strict Base64, owner-only temporary file/no overwrite, explicit bootstrap,
+pinned-certificate mismatch, revoked historical certificate, and isolated workflow.
+The Android workflow must also pass `sign-release` and `release-update-smoke`.
+Check `autosubtitle-signed-apk` public certificate/checksum/report and
+`release-update-verification` for data-preserving `adb install -r` evidence.
+Never put private keystores/passwords into test fixtures. See mobile/SIGNING.md.

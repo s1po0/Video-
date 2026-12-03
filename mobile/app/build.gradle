@@ -2,8 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
-// Release keys must be private. Without signing.properties, only the debug
-// APK is installable. Never use the previously published development key.
+// Release keys must be private. Without signing.properties, Gradle emits an
+// unsigned release; isolated CI signs it with owner secrets (see SIGNING.md).
+// Never use the previously published development key.
 android {
     namespace 'com.example.autosubtitle'
     compileSdk 34
@@ -21,8 +22,8 @@ android {
             }
         }
         targetSdk 34
-        versionCode 9
-        versionName "3.5"
+        versionCode 10
+        versionName "3.5.1"
     }
 
     externalNativeBuild {

@@ -69,7 +69,7 @@ jobs:
         run: |
           python3 scripts/check_native_optimization.py
           python3 scripts/check_apk_native.py
-      - name: Upload installable test APK
+      - name: Upload development APK (not the stable update channel)
         uses: actions/upload-artifact@v4
         with:
           name: autosubtitle-debug-apk
@@ -198,3 +198,98 @@ jobs:
           path: |
             .ci/*.txt
             .ci/*.log
+
+
+  sign-release:
+    needs: [build, device-smoke, arm-native-benchmark]
+    # Never expose owner signing secrets to PR jobs or arbitrary feature branches.
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/arena/ff8c4d60-video')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            mobile/scripts
+            mobile/signing-certificate.sha256
+          sparse-checkout-cone-mode: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/download-artifact@v4
+        with:
+          name: autosubtitle-unsigned-release
+          path: unsigned
+      - name: Use the hosted APK signing tool
+        run: |
+          SDK="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          "$SDK/cmdline-tools/latest/bin/sdkmanager" 'build-tools;34.0.0' > "$RUNNER_TEMP/signing-sdk.log" 2>&1
+          test -x "$SDK/build-tools/34.0.0/apksigner"
+      - name: Sign only with the persistent owner key and verify its certificate
+        env:
+          KS_KEYSTORE_B64: ${{ secrets.KS_KEYSTORE_B64 }}
+          KS_PASSWORD: ${{ secrets.KS_PASSWORD }}
+          # Turn off after the first successful signing certificate has been pinned.
+          ALLOW_FIRST_SIGNING: 'true'
+        run: bash mobile/scripts/sign_release.sh unsigned/app-release-unsigned.apk signed
+      - name: Upload stable owner-signed APK (use this for future updates)
+        uses: actions/upload-artifact@v4
+        with:
+          name: autosubtitle-signed-apk
+          path: signed/
+          if-no-files-found: error
+
+  release-update-smoke:
+    needs: sign-release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: autosubtitle-signed-apk
+          path: .ci/release
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Verify signed release installs and updates without uninstalling
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -memory 2048
+          script: |
+            adb install .ci/release/autosubtitle-release.apk
+            adb shell am start -W -n com.example.autosubtitle/.MainActivity
+            adb shell pm grant com.example.autosubtitle android.permission.POST_NOTIFICATIONS
+            adb shell mkdir -p /sdcard/Android/data/com.example.autosubtitle/files
+            echo stable-update-marker > .ci/update-marker.txt
+            adb push .ci/update-marker.txt /sdcard/Android/data/com.example.autosubtitle/files/update-marker.txt
+            adb shell am force-stop com.example.autosubtitle
+            adb shell dumpsys package com.example.autosubtitle > .ci/package-before.txt
+            adb install -r .ci/release/autosubtitle-release.apk
+            adb shell am start -W -n com.example.autosubtitle/.MainActivity
+            adb shell dumpsys package com.example.autosubtitle > .ci/package-after.txt
+            adb pull /sdcard/Android/data/com.example.autosubtitle/files/update-marker.txt .ci/marker-after.txt
+            cmp .ci/update-marker.txt .ci/marker-after.txt
+            grep -q 'android.permission.POST_NOTIFICATIONS: granted=true' .ci/package-after.txt
+            echo 'SIGNED_RELEASE_INSTALL_AND_REINSTALL_WITH_DATA_PRESERVED=PASS' > .ci/release-update-result.txt
+      - name: Upload public release-update evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-update-verification
+          include-hidden-files: true
+          path: |
+            .ci/release-update-result.txt
+            .ci/package-before.txt
+            .ci/package-after.txt
+            .ci/marker-after.txt

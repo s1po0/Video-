@@ -3,7 +3,16 @@
 **ئەپی ئەندرۆید، بێ پێویستی بە سێرڤەر.** قسەکانی ڤیدیۆ/دەنگ دەکاتە ژێرنووس بە
 هەمان زمان، بێ وەرگێڕان و بێ بارکردنی ڤیدیۆ.
 
-## داگرتنی APKی سەربەخۆی 3.5
+## واژۆی جێگیر بۆ نوێکردنەوەکان — 3.5.1
+
+CI ئێستا بۆ بەرهەمی **autosubtitle-signed-apk** هەمان کلیلی خاوەنەکە لە
+`KS_KEYSTORE_B64` و `KS_PASSWORD` بەکاردەهێنێت، نەک کلیلی debugی کاتی.
+پشکنینی یەکەم هێشتا چاوەڕوانە؛ بەستەری خوارەوە بەرهەمی debugی کۆنی 3.5ـە.
+بۆ گواستنەوە لە debug بۆ release، لەوانەیە تەنها جارێکی کۆتایی پێویست بە
+سڕینەوە بێت؛ پێشتر دەرئەنجامە گرنگەکان هەناردە بکە.
+[ڕێنمایی پاراستنی کلیلی واژۆ و نوێکردنەوە](mobile/SIGNING.md).
+
+## داگرتنی APKی سەربەخۆی 3.5 (debugی کۆن)
 
 [داگرتنی autosubtitle-debug-apk](https://github.com/s1po0/Video-/actions/runs/47155935382/artifacts/15751852659)
 
@@ -73,7 +82,8 @@ cd mobile
 ```
 
 The **Android APK** GitHub Actions workflow produces an installable debug APK and a
-separate unsigned release, runs Java unit tests, and includes a real-model offline
+separate unsigned release, runs Java unit tests, signs trusted releases in an isolated
+owner-secret job, and includes a real-model offline
 Android emulator test. Check the actual run outcome before treating it as verified.
 The old 2.x client/server APK is **not** this standalone version.
 

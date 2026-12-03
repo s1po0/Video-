@@ -115,11 +115,12 @@ APK, and runs an emulator test with an actual Tiny model and known spoken record
 The emulator is taken offline before recognition; no mocked engine in that test.
 A configured workflow is not a successful test: check its actual run status.
 
-For an owner-signed release, create a **private** key using
-`bash mobile/keystore/gen_keystore.sh`, copy `mobile/signing.properties.example` to the
-ignored `mobile/signing.properties`, fill it locally and run `bash mobile/build_apk.sh`.
-Never use the old exposed development key from Git history. Debug APKs are for testing;
-changing signing keys may require uninstalling an older installation (export data first).
+For persistent owner-signed CI releases, use repository secrets `KS_KEYSTORE_B64`
+and `KS_PASSWORD`, and install **autosubtitle-signed-apk/autosubtitle-release.apk**.
+See [SIGNING.md](SIGNING.md) for the certificate pin, backups, update channel,
+one-time debug-to-release transition, and local owner signing. Never use the old
+exposed development key or generate a replacement key for each update.
+
 Uninstalling clears cached models and private captions; models must then be downloaded/imported
 again. Reset is different: it keeps the models.
 

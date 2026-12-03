@@ -1,8 +1,9 @@
 # Copy this file to mobile/signing.properties and fill in YOUR OWN key details.
 #
 # mobile/signing.properties is gitignored, so your keystore path and passwords
-# are NEVER committed to GitHub and NEVER sent to CI. Only this example file
-# (with placeholders) is tracked.
+# are NEVER committed to GitHub. Only this example file (with placeholders) is
+# tracked. CI separately uses KS_KEYSTORE_B64 and KS_PASSWORD repository secrets;
+# see mobile/SIGNING.md. Keep the SAME owner key for local and CI updates.
 #
 # 1) Generate a keystore first (one-time), e.g.:
 #    keytool -genkeypair -v \
