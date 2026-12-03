@@ -4,6 +4,12 @@
 
 **This is a client/server app, not an offline speech model.** The Python/Whisper/ffmpeg backend runs on your PC/server; Android selects/uploads media, polls progress, previews captions and exports files. The interface is Kurdish Sorani, but stock Whisper **does not support Kurdish speech**. English, Arabic, Persian, Turkish and other supported languages are available.
 
+## Download the built test APK
+
+[Download autosubtitle-debug-apk](https://github.com/s1po0/Video-/actions/runs/47097305271/artifacts/15713127696)
+
+The ZIP contains **app-debug.apk**, version 2.1 (Android 7.0+). Unzip and install that file. GitHub login/repository access may be required. Built from revision `b81eb34`; [Gradle build and Android lint succeeded](https://github.com/s1po0/Video-/actions/runs/47097305271). This is a development-signed test build, not an owner-signed production release, and has not yet been smoke-tested on a device. The Python speech server is still required.
+
 ## Build an installable test APK
 
 Requirements: JDK 17, Android SDK (platform 34/build tools), network access to Google's Android and Maven repositories, and Gradle's distribution server on first build.

@@ -9,9 +9,20 @@
 - Java syntax parsing and Android XML/resource-reference checks: passed as part of pytest.
 - `git diff --check`: passed.
 
-## Blocked / not verified
+## Android build verified on GitHub Actions
 
-- `mobile/gradlew assembleDebug --no-daemon` was attempted and failed before compilation: this sandbox has no Java installation/JAVA_HOME. An Android SDK is also not configured.
-- **No APK was produced or device-tested in this session.** The Android APK workflow is configured to build/lint it in GitHub Actions after the changes are pushed, but that workflow has not run for these changes.
+- Source revision: `b81eb341941d7fb1e1c5804c2cf5dde7f009edf1` on `arena/ff8c4d60-video`.
+- [Successful Android run](https://github.com/s1po0/Video-/actions/runs/47097305271).
+- Hosted Ubuntu 24.04, JDK 17, Android SDK 34.
+- `assembleDebug lintDebug assembleRelease`: **passed** after fixing the persisted URI permission lint error.
+- [Installable debug APK artifact](https://github.com/s1po0/Video-/actions/runs/47097305271/artifacts/15713127696): `autosubtitle-debug-apk`, ZIP containing `app-debug.apk` (approximately 5 MB compressed).
+- Unsigned release artifact was also built; it is **not** the installable test APK.
+- GitHub artifacts require repository access/login and are subject to the repository's artifact retention policy.
+
+The build ran remotely because this sandbox lacks Java/Android SDK. Downloading the artifact into the sandbox was attempted, but the GitHub artifact storage redirect is blocked by the sandbox's outbound network restrictions. Use the GitHub artifact link above.
+
+## Not yet verified
+
+- No Android device/emulator smoke test has been performed. A successful build/lint is not a runtime or accuracy test.
 - Speech-engine calls in tests are mocked. Model weights were not downloaded and no real spoken recording was transcribed. These tests verify pipeline behavior, not recognition accuracy.
 - No claim is made of offline Android recognition or Kurdish speech support. See README and TESTING for prerequisites and remaining acceptance checks.

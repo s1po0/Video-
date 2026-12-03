@@ -35,3 +35,7 @@ mobile/keystore/mykeystore.b64
 mobile/keystore/*.pem
 mobile/keystore/*.b64
 mobile/keystore/*.sha256
+
+# Downloaded Android deliverables remain CI artifacts, not source files.
+deliverables/
+*.apk
