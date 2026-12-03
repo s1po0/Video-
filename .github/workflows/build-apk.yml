@@ -25,6 +25,8 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          cache: gradle
+          cache-dependency-path: 'mobile/**/*.gradle*'
       - name: Use the hosted Android SDK
         shell: bash
         run: |
@@ -48,6 +50,13 @@ jobs:
           set +e
           ./gradlew assembleDebug lintDebug testDebugUnitTest assembleRelease assembleDebugAndroidTest --no-daemon --stacktrace > build.log 2>&1
           STATUS=$?
+          if [ "$STATUS" -ne 0 ] && grep -q '429' build.log; then
+            echo "Transient Maven rate limit; retrying dependency resolution once."
+            sleep 30
+            ./gradlew assembleDebug lintDebug testDebugUnitTest assembleRelease assembleDebugAndroidTest --no-daemon --stacktrace > retry.log 2>&1
+            STATUS=$?
+            cat retry.log >> build.log
+          fi
           cat build.log
           if [ "$STATUS" -ne 0 ]; then
             grep -E 'error:|Error:|What went wrong|Execution failed|Could not|not found|FAILED|failure' build.log | head -25 | while IFS= read -r line; do
@@ -161,27 +170,22 @@ jobs:
           echo 'bd577a113a864445d4c299885e0cb97d4ba92b5f  .ci/ggml-tiny.bin' | sha1sum --check
           curl --fail --location --retry 3 'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin?download=true' -o .ci/ggml-base.bin
           echo '465707469ff3a37a2b9b8d8f89f2f99de7299dac  .ci/ggml-base.bin' | sha1sum --check
-          for MODEL in tiny base; do
-            curl --fail --location --retry 3 "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-$MODEL-q5_1.bin?download=true" -o .ci/ggml-$MODEL-q5_1.bin
-            HASH=$(sha1sum .ci/ggml-$MODEL-q5_1.bin | cut -d' ' -f1)
-            SIZE=$(stat -c %s .ci/ggml-$MODEL-q5_1.bin)
-            echo "::notice::Q5_CANDIDATE $MODEL sha1=$HASH bytes=$SIZE (research artifact; not yet accepted by app)"
-          done
       - name: Build the production JNI libraries on native ARM64
         run: |
           set -o pipefail
           cmake -S mobile/app/src/main/cpp -B .ci/arm -DCAPTION_HOST_VALIDATION=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ 2>&1 | tee .ci/configure.log
           cmake --build .ci/arm --parallel 2 2>&1 | tee .ci/compile.log
           javac -d .ci/classes mobile/app/src/main/java/com/example/autosubtitle/{NativeCpu,WhisperBridge}.java mobile/bench/NativeBench.java
-      - name: Compare portable and FP16 with the same real model and audio
+      - name: Compare FP16 balanced, advanced balanced and advanced Turbo
         run: |
           set -o pipefail
-          for MODEL in tiny base tiny-q5_1 base-q5_1; do
+          for MODEL in tiny base; do
+            java -Djava.library.path=.ci/arm -Dautosubtitle.fp16Only=true -cp .ci/classes com.example.autosubtitle.NativeBench .ci/ggml-$MODEL.bin .ci/jfk.wav .ci/$MODEL-fp16-balanced.txt balanced 4 2>&1 | tee .ci/$MODEL-fp16-balanced.log
             for PROFILE in balanced turbo; do
               java -Djava.library.path=.ci/arm -cp .ci/classes com.example.autosubtitle.NativeBench .ci/ggml-$MODEL.bin .ci/jfk.wav .ci/$MODEL-$PROFILE.txt $PROFILE 4 2>&1 | tee .ci/$MODEL-$PROFILE.log
             done
           done
-          cat .ci/*-balanced.txt .ci/*-turbo.txt | grep '^ARM_BENCH' | while IFS= read -r line; do echo "::notice::$line (ARM server, NOT a phone benchmark)"; done
+          cat .ci/*.txt | grep '^ARM_BENCH' | while IFS= read -r line; do echo "::notice::$line (ARM server, NOT a phone benchmark)"; done
       - name: Surface failures without relying on external log downloads
         if: failure()
         run: |
