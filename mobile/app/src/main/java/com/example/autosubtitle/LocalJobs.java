@@ -31,6 +31,11 @@ final class LocalJobs {
         } catch (Exception ignored) { }
     }
     static State get() { return state; }
+    static synchronized void reset() {
+        if (state.active()) throw new IllegalStateException("Stop processing before resetting.");
+        if (journal != null) journal.delete();
+        state = new State("idle", 0, "", null, state.version + 1);
+    }
     static synchronized void publish(String stage, int percent, String detail, String result) {
         if (stage.equals(state.stage) && stage.equals("transcribing")) percent = Math.max(percent, state.percent);
         state = new State(stage, percent, detail, result, state.version + 1);

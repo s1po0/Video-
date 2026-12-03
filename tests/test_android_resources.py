@@ -55,3 +55,18 @@ def test_android_is_standalone_and_cpu_engine_is_pinned():
     native = (ROOT / "cpp/whisper_jni.cpp").read_text()
     assert "params.translate = false" in native
     assert "params.use_gpu = false" in native
+
+
+def test_reset_is_persisted_and_does_not_delete_models():
+    reset = (ROOT / 'java/com/example/autosubtitle/SessionReset.java').read_text()
+    assert 'LocalJobs.get().active()' in reset
+    assert 'remove("last_result")' in reset
+    assert 'new File(context.getFilesDir(), "results")' in reset
+    assert '"models"' not in reset
+    main = (ROOT / 'java/com/example/autosubtitle/MainActivity.java').read_text()
+    assert 'generation != sessionGeneration' in main
+    assert 'sessionGeneration++' in main
+    assert 'R.id.resetSession' in main
+    style = (ROOT / 'res/values/themes.xml').read_text()
+    assert '<item name="colorOnPrimary">#ffffff</item>' in style
+    assert '@color/button_text' in style

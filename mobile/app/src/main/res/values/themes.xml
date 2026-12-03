@@ -5,8 +5,15 @@
         <item name="android:windowBackground">@color/bg</item>
         <item name="android:textColorPrimary">@color/text</item>
         <item name="android:textColorSecondary">@color/muted</item>
+        <item name="colorOnPrimary">#ffffff</item>
+        <item name="materialButtonStyle">@style/Widget.AutoSubtitle.Button</item>
         <item name="colorPrimary">#ff0033</item>
         <item name="colorPrimaryDark">#cc0029</item>
         <item name="colorAccent">#ff0033</item>
+    </style>
+    <style name="Widget.AutoSubtitle.Button" parent="Widget.MaterialComponents.Button">
+        <item name="android:textColor">@color/button_text</item>
+        <item name="backgroundTint">@color/button_background</item>
+        <item name="android:textAllCaps">false</item>
     </style>
 </resources>

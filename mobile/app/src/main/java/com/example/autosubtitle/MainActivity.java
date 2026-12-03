@@ -16,6 +16,7 @@ import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
+import com.google.android.material.button.MaterialButton;
 import org.json.JSONObject;
 import java.io.*;
 import java.util.concurrent.*;
@@ -31,14 +32,14 @@ public class MainActivity extends AppCompatActivity {
     private ModelFiles models;
     private Spinner model, language;
     private TextView status, filename, modelStatus, noCues;
-    private Button generate, prepare, importModel, pick, cancel, play;
+    private Button generate, prepare, importModel, pick, cancel, play, reset;
     private ProgressBar progress;
     private LinearLayout exports;
     private CaptionAdapter captions;
     private Uri picked;
     private String pickedName, resultId, loadedId;
-    private long shownVersion = -1;
-    private boolean foreground, destroyed;
+    private long shownVersion = -1, startVersion, sessionGeneration;
+    private boolean foreground, destroyed, starting, resetting;
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             if (!foreground) return;
@@ -57,6 +58,7 @@ public class MainActivity extends AppCompatActivity {
         generate = findViewById(R.id.generate); prepare = findViewById(R.id.prepareModel);
         importModel = findViewById(R.id.importModel); pick = findViewById(R.id.pickFile);
         cancel = findViewById(R.id.cancelJob); play = findViewById(R.id.playVideo);
+        reset = findViewById(R.id.resetSession);
         progress = findViewById(R.id.progress); exports = findViewById(R.id.downloads);
         model = findViewById(R.id.model); language = findViewById(R.id.language);
         model.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item,
@@ -84,6 +86,7 @@ public class MainActivity extends AppCompatActivity {
             status.setText(R.string.cancelling);
         });
         play.setOnClickListener(v -> openPlayer(0));
+        reset.setOnClickListener(v -> confirmReset());
         String uri = prefs.getString("media", null);
         if (uri != null) {
             picked = Uri.parse(uri); pickedName = prefs.getString("name", "video"); filename.setText(pickedName);
@@ -103,7 +106,7 @@ public class MainActivity extends AppCompatActivity {
         startActivityForResult(intent, request);
     }
     private void confirm(String action, Uri uri) {
-        if (LocalJobs.get().active()) return;
+        if (LocalJobs.get().active() || starting || resetting) return;
         if (!models.ready(selectedModel())) {
             String size = selectedModel().equals("base") ? "142 MiB" : "75 MiB";
             new AlertDialog.Builder(this).setTitle(R.string.download_title)
@@ -113,7 +116,7 @@ public class MainActivity extends AppCompatActivity {
         } else start(action, uri);
     }
     private void start(String action, Uri uri) {
-        if (LocalJobs.get().active()) return;
+        if (LocalJobs.get().active() || starting || resetting) return;
         prefs.edit().putInt("model", model.getSelectedItemPosition()).putInt("language", language.getSelectedItemPosition()).apply();
         if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
                 && !prefs.getBoolean("notification_asked", false)) {
@@ -124,10 +127,14 @@ public class MainActivity extends AppCompatActivity {
                 .putExtra("model", selectedModel()).putExtra("language", LANGUAGE_CODES[language.getSelectedItemPosition()])
                 .putExtra("name", pickedName).setData(uri);
         try {
+            starting = true;
+            startVersion = LocalJobs.get().version;
             ContextCompat.startForegroundService(this, intent);
+            shownVersion = -1; renderState();
             status.setText(R.string.preparing);
-            generate.setEnabled(false); prepare.setEnabled(false);
-        } catch (RuntimeException e) { error(e.getMessage()); }
+        } catch (RuntimeException e) {
+            starting = false; shownVersion = -1; renderState(); error(e.getMessage());
+        }
     }
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
@@ -149,12 +156,14 @@ public class MainActivity extends AppCompatActivity {
     }
     private void renderState() {
         LocalJobs.State state = LocalJobs.get();
-        if (state.version == shownVersion) return;
+        if (starting && state.version > startVersion) starting = false;
+        if (state.version == shownVersion || resetting) return;
         shownVersion = state.version;
-        boolean busy = state.active();
+        boolean busy = state.active() || starting;
         generate.setEnabled(!busy); prepare.setEnabled(!busy); importModel.setEnabled(!busy);
         pick.setEnabled(!busy); model.setEnabled(!busy); language.setEnabled(!busy);
-        cancel.setVisibility(busy ? View.VISIBLE : View.GONE); cancel.setEnabled(busy);
+        reset.setEnabled(!busy);
+        cancel.setVisibility(state.active() ? View.VISIBLE : View.GONE); cancel.setEnabled(state.active());
         progress.setIndeterminate(busy && state.percent < 0);
         progress.setProgress(Math.max(0, state.percent));
         int label;
@@ -172,30 +181,33 @@ public class MainActivity extends AppCompatActivity {
             default: label = R.string.ready_to_start;
         }
         String suffix = busy && state.percent >= 0 ? " · " + state.percent + "%" : "";
-        status.setText(getString(label) + suffix + (state.detail.isEmpty() ? "" : "\n" + state.detail));
+        String detail = state.detail.equals(getString(label)) ? "" : state.detail;
+        status.setText(getString(label) + suffix + (detail.isEmpty() ? "" : "\n" + detail));
         updateModel();
         if (state.result != null && !state.result.equals(loadedId)) loadResult(state.result);
     }
     private void loadResult(String id) {
+        if (resetting) return;
+        final long generation = sessionGeneration;
         loadedId = id;
         io.execute(() -> {
             try {
                 JSONObject json = CaptionFiles.read(this, id);
                 ui.post(() -> {
-                    if (destroyed) return;
+                    if (destroyed || resetting || generation != sessionGeneration) return;
                     try {
                         captions.setCues(json.getJSONArray("cues")); resultId = id;
                         noCues.setVisibility(captions.getItemCount() == 0 ? View.VISIBLE : View.GONE);
                         noCues.setText(R.string.no_speech);
                         play.setVisibility(View.VISIBLE); exports.removeAllViews();
                         for (String extension : new String[]{"srt", "vtt", "json"}) {
-                            Button button = new Button(this);
+                            Button button = new MaterialButton(this);
                             button.setText(getString(R.string.save_file) + " " + extension.toUpperCase(java.util.Locale.ROOT));
                             button.setOnClickListener(v -> chooseExport(id, extension)); exports.addView(button);
                         }
                     } catch (Exception e) { error(e.getMessage()); }
                 });
-            } catch (Exception e) { error("Cannot load saved captions: " + e.getMessage()); }
+            } catch (Exception e) { sessionError(generation, "Cannot load saved captions: " + e.getMessage()); }
         });
     }
     private void chooseExport(String id, String extension) {
@@ -206,6 +218,7 @@ public class MainActivity extends AppCompatActivity {
     }
     private void export(Uri uri) {
         String id = prefs.getString("export_id", ""), extension = prefs.getString("export_extension", "");
+        final long generation = sessionGeneration;
         status.setText(R.string.saving);
         io.execute(() -> {
             try (InputStream in = new FileInputStream(CaptionFiles.output(this, id, extension));
@@ -213,9 +226,46 @@ public class MainActivity extends AppCompatActivity {
                 if (out == null) throw new IOException("Cannot open the chosen destination.");
                 byte[] bytes = new byte[65536]; int n;
                 while ((n = in.read(bytes)) != -1) out.write(bytes, 0, n);
-                ui.post(() -> status.setText(R.string.downloaded));
-            } catch (Exception e) { error(e.getMessage()); }
+                ui.post(() -> { if (!destroyed && generation == sessionGeneration) status.setText(R.string.downloaded); });
+            } catch (Exception e) { sessionError(generation, e.getMessage()); }
         });
+    }
+    private void confirmReset() {
+        if (LocalJobs.get().active() || starting || resetting) return;
+        new AlertDialog.Builder(this).setTitle(R.string.reset_session)
+                .setMessage(R.string.reset_description)
+                .setPositiveButton(R.string.reset_confirm, (dialog, which) -> resetSession())
+                .setNegativeButton(R.string.keep_session, null).show();
+    }
+    private void resetSession() {
+        if (LocalJobs.get().active() || starting || resetting) return;
+        resetting = true;
+        sessionGeneration++; // Pending read/export callbacks must not resurrect the old session.
+        reset.setEnabled(false); generate.setEnabled(false); prepare.setEnabled(false);
+        importModel.setEnabled(false); pick.setEnabled(false); model.setEnabled(false); language.setEnabled(false);
+        play.setEnabled(false);
+        status.setText(R.string.resetting);
+        io.execute(() -> {
+            String problem = null;
+            try { SessionReset.clear(this); } catch (Exception e) { problem = e.getMessage(); }
+            final String errorMessage = problem;
+            ui.post(() -> {
+                if (destroyed) return;
+                resetting = false;
+                picked = null; pickedName = null; resultId = null; loadedId = null;
+                captions.clear(); exports.removeAllViews();
+                filename.setText(R.string.no_file);
+                noCues.setText(R.string.no_cues); noCues.setVisibility(View.VISIBLE);
+                play.setVisibility(View.GONE); play.setEnabled(true);
+                progress.setIndeterminate(false); progress.setProgress(0);
+                shownVersion = -1; renderState();
+                if (errorMessage != null) error(errorMessage);
+            });
+        });
+    }
+    private void sessionError(long generation, String detail) {
+        ui.post(() -> { if (!destroyed && !resetting && generation == sessionGeneration)
+            status.setText(getString(R.string.error_prefix) + " " + detail); });
     }
     private void openPlayer(double start) {
         if (resultId != null) startActivity(new Intent(this, PlayerActivity.class)
