@@ -87,3 +87,69 @@ throttling. Tests do not establish an equivalent speedup on every supported phon
 Build/lint/eight JVM tests, both Android29/35 eight-test instrumentation suites, native
 FP16/portable real-model benchmark, compiler ISA isolation and APK engine-presence checks
 all passed. See `../VERIFICATION.md` for artifacts and remaining acceptance work.
+
+## v3.5: S23 Ultra request, explicit speed/quality tradeoff
+
+The user identified their phone as S23 Ultra and explicitly accepted some accuracy loss
+for more speed. No physical S23 Ultra is available in this environment. We do not select
+unsafe ISA flags by matching that marketing name or claim phone-specific timings.
+
+### Shipped
+
+- A visible **Turbo** checkbox, enabled by default for new jobs. The app keeps the same
+  multilingual Base/Tiny files (no new download required). Disable Turbo for v3.4-style
+  balanced decoding, upstream temperature recovery and optional precise token timing.
+- Turbo feeds 20-second windows, with the same 1-second original-audio overlap. Audio
+  context follows actual window length plus a 1-second margin, aligned to 64 frames,
+  minimum 256 and never beyond the model maximum. No sample-rate speed trick or media
+  timeline compression is used. This avoids computing unused 30-second padding.
+- Turbo disables repeated temperature fallback and token alignment. It can worsen
+  difficult speech, omit words or degrade timing; no claim that the quality loss will
+  always be small. The user can switch it off. Base + Turbo is a useful option to try
+  before reducing model capacity to Tiny.
+- Checkpoints persist the profile; older checkpoints remain balanced. Resume preserves
+  that choice, so a new Generate is needed to change a previous job's profile.
+- Keep runtime-gated FP16 and portable fallback. Do not package experimental Q5/I8MM
+  paths merely because newer hardware supports them; measurements decide.
+
+### Rejected experiments
+
+[ARM experiment job](https://github.com/s1po0/Video-/actions/runs/47153741472/job/144421970516)
+passed, while that run's Android build hit an external Maven HTTP429. Same 44-second
+input, two threads, three measured trials using the experimental I8MM engine:
+
+| Model weights | Balanced (s) | Turbo (s) |
+|---|---:|---:|
+| Tiny F16 | 3.449 | 1.780 |
+| Tiny Q5_1 | 4.325 | 2.317 |
+| Base F16 | 8.579 | 3.946 |
+| Base Q5_1 | 9.218 | 5.054 |
+
+A separate [matched engine comparison](https://github.com/s1po0/Video-/actions/runs/47154852871/job/144425956474)
+found FP16 balanced vs I8MM balanced: Tiny 3.452 vs 3.861 seconds; Base 8.569 vs 9.156.
+Thus neither smaller Q5 weights nor the optional integer ISA was adopted for this
+F16-model build. This does not prove they are slower on every phone/model/workload.
+No Q5 model is accepted by the app, and the extra I8MM engine was removed from shipping.
+
+### Final matched production comparison
+
+[Run 47155935382](https://github.com/s1po0/Video-/actions/runs/47155935382), source
+`a5a8c7381b4b4b37c01caa8229a496ab8be6e874`: actual production Java/JNI on native
+ARM64 Linux, same FP16 engine, official Tiny/Base weights, manual English, **44 seconds
+of repeated JFK speech**, two threads, one warmup and median of three timed trials:
+
+| Model | Balanced (s) | Turbo (s) | Balanced/Turbo |
+|---|---:|---:|---:|
+| Tiny | 3.482 | 1.800 | 1.93x |
+| Base | 8.407 | 3.766 | 2.23x |
+
+This is a native processing comparison, not model-load/Android-decode/export time,
+physical S23 Ultra measurement, natural-film benchmark or multilingual WER/CER study.
+Known-word and ordered-timestamp assertions passed; they do not establish general
+accuracy. Thermal behavior on long films remains manual acceptance. Do not multiply
+these ratios by old 11-second benchmarks to promise a cumulative phone speedup.
+
+Final Android build/lint/nine JVM tests, compiler ISA isolation, APK engine-presence
+checks, native ARM benchmark and eight offline instrumentation tests on **each** of
+API29/API35 passed. See `../VERIFICATION.md` for APK/report links. Media stays local;
+no server, GPU subscription, account or upload was introduced.

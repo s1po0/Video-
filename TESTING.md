@@ -1,4 +1,4 @@
-# Verification and acceptance — standalone Android 3.4
+# Verification and acceptance — standalone Android 3.5
 
 ## Automated checks
 
@@ -58,6 +58,13 @@ These complement Android emulator tests, not physical ARM-phone acceptance.
 
 A configured test is not a passing test: see VERIFICATION.md for completed run results.
 
+The v3.5 suite also checks 20-second Turbo window bounds, overlap and original timeline;
+checkpoint profile round-trip; and real service
+recognition in the default Turbo profile. Legacy checkpoints default to balanced by
+implementation. ARM benchmarks compare balanced/Turbo with
+identical 44-second repeated audio and three measured trials. Assertions verify known
+words/ordered segments, **not** a multilingual WER/CER or film-quality guarantee.
+
 ## Required manual phone acceptance
 
 - [ ] Install on an actual ARM64 Android 8+ phone, and a recent Android version.
@@ -77,6 +84,9 @@ A configured test is not a passing test: see VERIFICATION.md for completed run r
       every 29-second window boundary. Try Base versus Tiny.
 - [ ] Silence/music/noisy/quiet speech is never replaced by demonstration captions.
       Review actual model hallucinations/errors; no universal accuracy guarantee.
+- [ ] On the user's S23 Ultra, compare the same actual English/Chinese/Japanese film
+      in balanced and Turbo, including full-film heat/battery, caption errors and RTF.
+      Toggle Turbo off for accuracy; restart a job to change the saved profile.
 - [ ] Verify `ARM NEON FP16` appears on a capable phone and `portable CPU` on legacy
       devices. Copy performance information and compare the same video/model/language
       across versions, including quality on English/Chinese/Japanese film dialogue.

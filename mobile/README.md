@@ -1,4 +1,4 @@
-# Auto Subtitle 3.4 — Standalone Android
+# Auto Subtitle 3.5 — Standalone Android
 
 This version **does not require a server**. The app downloads the official multilingual
 Whisper `base` (142 MiB, recommended) or `tiny` (75 MiB, faster) model once, then processes
@@ -56,12 +56,17 @@ on the user's physical device.
 ## Implementation
 
 Android MediaExtractor/MediaCodec decode the first audio track. Streaming mono resampling
-to 16 kHz feeds bounded 30-second windows with a 1-second overlap to a single native CPU
-worker. Segment timing is the default; a checkbox enables the slower token/word timing.
-Both profiles now retain upstream temperature fallback for difficult speech. Disabling
-that recovery in v3.3 fast mode was a quality tradeoff; v3.4 removes that tradeoff instead
-of relying on it for speed. Tiny still has model-capacity limits; Base is recommended
-for accuracy and a known spoken language should be selected explicitly. Segments are clamped onto the original timeline
+to 16 kHz feeds bounded 20/30-second windows with a 1-second overlap to a single native CPU
+worker. **Turbo is enabled by default for new jobs**: 20-second windows with 1-second
+overlap, audio context sized to input duration with padding/alignment, no token alignment
+and no repeated temperature fallback. This is an explicit speed/quality tradeoff requested
+by the user; difficult dialogue can lose words or have more errors. It does not improve
+Tiny's model capacity. Turn Turbo off for balanced 30-second windows, full context and
+upstream temperature recovery; optional precise timing is available only in balanced mode.
+Old checkpoints without a Turbo flag remain balanced. Resume preserves the saved profile,
+so start a new job to change modes. Existing verified model files need no replacement.
+Base + Turbo is recommended to try for speed/accuracy; Tiny + Turbo prioritizes speed.
+Select a known spoken language explicitly. Segments are clamped onto the original timeline
 and overlaps removed. Silence is not replaced with canned text. Caption JSON/SRT/VTT are saved in
 private app storage; the latest result is restored on reopen. Process death is recorded as
 an interruption. Each completed window is checkpointed atomically, including prior
@@ -79,10 +84,12 @@ SVE or i8mm requirement is introduced. Engine identity is shown with performance
 The Copy performance button includes phone model, Android/ABI and last completed timing.
 Measured RTF/approximate
 ETA appears after completed windows; no ARM-phone speedup factor has been established.
-Native ARM Linux CI compares the actual production JNI engines with Tiny and Base:
-11-second JFK speech, two threads, one warmup and median of three recognition trials.
-Tiny portable/FP16: 3.652/1.055 seconds; Base: 8.409/2.194 seconds. These exclude model
-loading, Android decoding and export, and are **not phone or feature-film benchmarks**.
+Native ARM Linux CI compares the actual production JNI engines using 44 seconds of
+repeated known speech, two threads, one warmup and median of three recognition trials.
+FP16 balanced/Turbo: Tiny 3.482/1.800 seconds; Base 8.407/3.766 seconds. These exclude
+model loading, Android decoding/export and are **not S23 Ultra or feature-film benchmarks**.
+The app remains entirely local. Q5/I8MM experiments were not faster in this comparison
+and are not packaged/defaulted merely because the phone supports them.
 No promise of a feature film in seconds on a phone. For repository comparisons and
 tradeoffs see [PERFORMANCE_RESEARCH.md](PERFORMANCE_RESEARCH.md).
 
