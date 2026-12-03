@@ -125,3 +125,12 @@ else:
         assert (output / 'apk-sha256.txt').is_file()
     else:
         assert not (output / 'autosubtitle-release.apk').exists()
+
+
+def test_owner_certificate_pin_is_committed_and_bootstrap_disabled():
+    pin = ROOT / 'mobile/signing-certificate.sha256'
+    fingerprint = pin.read_text().strip()
+    assert policy.verify_certificate(fingerprint, pin) == fingerprint
+    workflow = (ROOT / '.github/workflows/build-apk.yml').read_text()
+    assert "ALLOW_FIRST_SIGNING: 'false'" in workflow
+    assert "ALLOW_FIRST_SIGNING: 'true'" not in workflow

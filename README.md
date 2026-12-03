@@ -7,7 +7,7 @@
 
 CI ئێستا بۆ بەرهەمی **autosubtitle-signed-apk** هەمان کلیلی خاوەنەکە لە
 `KS_KEYSTORE_B64` و `KS_PASSWORD` بەکاردەهێنێت، نەک کلیلی debugی کاتی.
-[داگرتنی APKی واژۆکراوی 3.5.1](https://github.com/s1po0/Video-/actions/runs/47165040412/artifacts/15755367875)
+[داگرتنی APKی واژۆکراوی 3.5.1](https://github.com/s1po0/Video-/actions/runs/47167044570/artifacts/15756911841)
 — ZIPـەکە بکەرەوە و `autosubtitle-release.apk` دامەزرێنە.
 واژۆ و دامەزراندنەوە بەبێ سڕینەوەی داتا لە Android API 35 تاقی کرانەوە.
 بەستەری خوارەوە بەرهەمی debugی کۆنی 3.5ـە؛ بۆ نوێکردنەوە بەکاری مەهێنە.
